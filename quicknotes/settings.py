@@ -421,7 +421,7 @@ class Settings(Panel):
         self.title(form, _("About"))
         form.addRow(label(f"Quick Notes {__version__}"))
         for text, action in (
-            (_("Copy problem report"), self.copy_report),
+            (_("Copy report"), self.copy_report),
             (_("Restore defaults"), self.restore),
         ):
             row = QHBoxLayout()

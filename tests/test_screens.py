@@ -52,7 +52,7 @@ def notes(tmp_path):
     return tmp_path
 
 
-@pytest.fixture(params=[100, 116], ids=["usual-font", "wide-font"])
+@pytest.fixture(params=[100, 125], ids=["usual-font", "wide-font"])
 def letters(app, request):
     """Fonts on other systems are wider than Segoe UI, so leave room for them."""
     usual = QFont(app.font())
