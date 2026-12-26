@@ -16,9 +16,11 @@ from ...core.cloud import CloudError, server_url
 from ...core.i18n import N_, _, count_notes
 from ...core.names import note_name, note_names
 from ...core.options import Options, default_options
-from ..controls import Segments, announce, button, hint, label
+from ...system.desktop import WINDOWS
+from ..controls import Segments, Switch, announce, button, hint, label
 from ..jobs import FetchNotes
 from ..style import active_colors, icon
+from .note_keys import NoteKeys
 from .page import Page
 
 
@@ -66,6 +68,19 @@ class NotesPage(Page):
                 )
             )
         )
+        self.heading(_("Keys for notes"))
+        self.form.addRow(
+            hint(_("Give a note its own key. With the window open, Alt and that key select it."))
+        )
+        self.keys = NoteKeys(self, config.note_keys, config.hotkey)
+        self.form.addRow(self.keys)
+        self.left(button(_("Add a key"), lambda: self.keys.add().char.setFocus()))
+        self.everywhere = Switch(
+            _("Open the window on that note from anywhere"), config.note_keys_everywhere
+        )
+        if WINDOWS:
+            self.form.addRow(self.everywhere)
+            self.form.addRow(self.keys.reach)
         self.mode.changed.connect(self.change_mode)
         self.path.editingFinished.connect(self.reload)
         for control in (self.server, self.username, self.password):
@@ -125,6 +140,7 @@ class NotesPage(Page):
         c = active_colors(self)
         for index, glyph in enumerate(("folder", "cloud")):
             self.mode.group.button(index).setIcon(icon(glyph, c.accent))
+        self.keys.refresh()
 
     def remote(self) -> bool:
         return self.mode.value() == "remote"
@@ -162,6 +178,8 @@ class NotesPage(Page):
         found = {
             "remote": remote,
             "default_note": note_name(self.default_note.currentText(), remote=remote),
+            "note_keys": self.keys.value(remote=remote),
+            "note_keys_everywhere": self.everywhere.isChecked(),
         }
         if remote:
             username = self.username.text().strip()

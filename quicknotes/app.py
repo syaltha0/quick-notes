@@ -22,8 +22,8 @@ from .core.options import default_options, load_options
 from .core.updates import clean, hand_over, start
 from .system.desktop import launch_args
 from .system.instance import MAX_MESSAGE, serve
-from .ui import fonts
 from .ui.settings import ABOUT
+from .ui.setup import dress
 from .ui.style import colors, dress_menu, icon, logo
 from .ui.toast import Toast, welcome
 from .ui.window import NoteWindow
@@ -204,8 +204,7 @@ def run(
     app = QApplication(argv[:1])
     app.setApplicationVersion(__version__)
     app.setDesktopFileName("quick-notes")
-    app.setStyle("Fusion")
-    fonts.load(app)
+    dress(app)
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(logo())
     try:

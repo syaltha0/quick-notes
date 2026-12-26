@@ -168,6 +168,7 @@ PATHS = {
     "down": "M5 9l7 7 7-7",
     "up": "M5 15l7-7 7 7",
     "plus": "M12 5v14M5 12h14",
+    "minus": "M5 12h14",
     "pen": "M4 20l1-4L16 5l3 3L8 19Z M14 7l3 3",
     "palette": "M12 3a9 9 0 1 0 0 18c1.6 0 2-1 1.6-2.2-.5-1.6.4-2.8 2-2.8H18a3 3 0 0 0 3-3c0-5.6-4-10-9-10Z"
     " M8 10v.01M12 7.500v.01M16 10v.01M7.500 14v.01",
@@ -278,8 +279,6 @@ def indicators(c: Colors, directory: str) -> str:
     down = url("down", c.muted)
     return f"""
     QComboBox::down-arrow {{ image: {down}; width: 16px; height: 16px; }}
-    QSpinBox::up-arrow {{ image: {url("up", c.muted)}; width: 12px; height: 12px; }}
-    QSpinBox::down-arrow {{ image: {down}; width: 12px; height: 12px; }}
     """
 
 
@@ -336,10 +335,12 @@ def sheet(c: Colors) -> str:
         border: 2px solid transparent; border-radius: 10px; padding: 6px 13px; font-weight: 500; }}
     QToolButton {{ padding: 4px; background: transparent; }}
     QPushButton:hover, QToolButton:hover {{ background: {c.soft}; color: {c.accent}; }}
+    QPushButton:pressed, QToolButton:pressed {{ background: {mix(c.soft, c.accent, 0.22)}; }}
     QPushButton:disabled {{ color: {c.muted}; }}
     QPushButton#primary {{ background: {c.accent}; color: {c.button_ink};
         font-size: 14px; font-weight: 600; padding: 7px 16px; }}
     QPushButton#primary:hover {{ background: {hover}; }}
+    QPushButton#primary:pressed {{ background: {mix(hover, c.paper, 0.2)}; }}
     QPushButton#primary:disabled {{ background: {c.soft}; color: {c.muted}; }}
 
     QLineEdit, QSpinBox, QComboBox {{ border: 2px solid {edge}; border-radius: 10px;
@@ -355,7 +356,11 @@ def sheet(c: Colors) -> str:
     /* Zero opens the list below the box instead of over it. */
     QComboBox {{ combobox-popup: 0; }}
     QComboBox::drop-down {{ border: 0; width: 30px; }}
-    QSpinBox::up-button, QSpinBox::down-button {{ border: 0; width: 24px; }}
+    QSpinBox#number {{ padding-right: 70px; }}
+    QToolButton#step {{ background: {c.soft}; border: 0; border-radius: 8px; padding: 0; }}
+    QToolButton#step:hover {{ background: {mix(c.soft, c.accent, 0.22)}; }}
+    QToolButton#step:pressed {{ background: {c.accent}; }}
+    QToolButton#step:disabled {{ background: transparent; }}
 
     /* Set by FocusWatch, only while the keyboard is in use. */
     QPushButton#nav[keyboard="true"]:focus, QPushButton#segment[keyboard="true"]:focus,

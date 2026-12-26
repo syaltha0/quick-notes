@@ -9,7 +9,8 @@ from PySide6.QtWidgets import QApplication
 
 from quicknotes.core import i18n
 from quicknotes.core.options import Options
-from quicknotes.ui import fonts, motion
+from quicknotes.ui import motion
+from quicknotes.ui.setup import dress
 
 
 @pytest.fixture(scope="session")
@@ -20,8 +21,7 @@ def app():
         # The Windows offscreen plugin does not enumerate system fonts.
         for filename in ("segoeui.ttf", "segoeuib.ttf", "arial.ttf"):
             QFontDatabase.addApplicationFont(os.path.join(os.environ["WINDIR"], "Fonts", filename))
-    app.setStyle("Fusion")
-    fonts.load(app)
+    dress(app)
     return app
 
 

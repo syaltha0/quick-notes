@@ -4,7 +4,13 @@ from PySide6.QtCore import QPoint, QRect
 from PySide6.QtGui import QCursor
 
 
-def place(position: str, frame: QRect, area: QRect, spot: tuple[int, int] | None) -> QPoint:
+def place(
+    position: str,
+    frame: QRect,
+    area: QRect,
+    spot: tuple[int, int] | None,
+    pointer: QPoint | None = None,
+) -> QPoint:
     """The top left corner for the chosen position, always inside the visible area."""
     frame = QRect(frame)
     frame.moveCenter(area.center())
@@ -13,7 +19,7 @@ def place(position: str, frame: QRect, area: QRect, spot: tuple[int, int] | None
     elif position == "corner":
         frame.moveBottomRight(area.bottomRight())
     elif position == "cursor":
-        frame.moveCenter(QCursor.pos() + QPoint(0, frame.height() // 3))
+        frame.moveCenter((pointer or QCursor.pos()) + QPoint(0, frame.height() // 3))
     elif position == "last" and spot:
         frame.moveTopLeft(QPoint(*spot))
     return QPoint(

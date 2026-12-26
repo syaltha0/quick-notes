@@ -143,7 +143,7 @@ def test_long_pages_scroll_from_the_keyboard(app, window):
     dialog.show()
     dialog.fit(QRect(0, 0, 640, 360))
     dialog.activateWindow()
-    dialog.show_section(5)
+    dialog.show_section(4)
     dialog.shortcuts.enter.group.button(0).setFocus()
     app.processEvents()
     press(Qt.Key.Key_PageDown)
@@ -162,4 +162,35 @@ def test_a_mouse_click_leaves_no_focus_ring(app, window):
     assert button.hasFocus() and not button.property("keyboard")
     press(Qt.Key.Key_Down)
     assert dialog.nav.button(4).hasFocus() or button.property("keyboard")
+    dialog.reject()
+
+
+def test_number_buttons_show_that_they_are_pressed(app, window):
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.show()
+    dialog.show_section(3)
+    app.processEvents()
+    box = dialog.placement.width_box
+    idle = box.more.grab().toImage()
+    QTest.mousePress(box.more, Qt.MouseButton.LeftButton)
+    app.processEvents()
+    assert box.more.grab().toImage() != idle
+    QTest.mouseRelease(box.more, Qt.MouseButton.LeftButton)
+    assert box.value() == 600
+    box.setValue(box.maximum())
+    assert not box.more.isEnabled() and box.less.isEnabled()
+    dialog.reject()
+
+
+def test_sketch_follows_the_chosen_place(app, window):
+    dialog = Settings(window, window.config, window.apply_options)
+    page = dialog.placement
+    seen = []
+    for index in range(page.position.count()):
+        page.position.setCurrentIndex(index)
+        area = page.sketch.area()
+        frame = page.sketch.wanted
+        assert 0 <= frame.left() and frame.right() <= area.width() + 1
+        seen.append((frame.x(), frame.y()))
+    assert len(set(seen[:4])) == 4
     dialog.reject()

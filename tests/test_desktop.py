@@ -264,9 +264,9 @@ def test_note_key_selects_its_note(window):
 def test_note_keys_in_settings(window):
     window.config = replace(window.config, note_keys={"i": "İş.md"})
     dialog = Settings(window, window.config, window.apply_options)
-    page = dialog.shortcuts
-    assert len(page.rows) == 1
-    row = page.add("", "")
+    page = dialog.notes
+    assert len(page.keys.rows) == 1
+    row = page.keys.add("", "")
     row.char.setText("k")
     with pytest.raises(ValueError):
         dialog.options()
@@ -276,7 +276,7 @@ def test_note_keys_in_settings(window):
     with pytest.raises(ValueError):
         dialog.options()
     assert dialog.pages.currentWidget() is page
-    page.drop(row)
+    page.keys.drop(row)
     dialog.submit()
     assert load_options(window.data / "settings.json").note_keys == {"i": "İş.md"}
 

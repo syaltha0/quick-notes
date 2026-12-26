@@ -11,16 +11,15 @@ from PySide6.QtWidgets import QApplication
 
 from quicknotes.core import i18n
 from quicknotes.core.options import Options
-from quicknotes.ui import fonts
 from quicknotes.ui.picker import NotePicker
 from quicknotes.ui.settings import Settings
+from quicknotes.ui.setup import dress
 from quicknotes.ui.window import NoteWindow
 
 
 def main(out: Path, sizes: list[str]) -> None:
     app = QApplication(sys.argv[:1])
-    app.setStyle("Fusion")
-    fonts.load(app)
+    dress(app)
     with tempfile.TemporaryDirectory() as folder:
         notes = Path(folder) / "Notes"
         for name in ("Alışveriş", "Fikirler", "Kitap/Okunacaklar", "Seyahat", "Yapılacaklar"):

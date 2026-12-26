@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from quicknotes.core import i18n
 from quicknotes.core.options import Options
 from quicknotes.ui import fonts
+from quicknotes.ui.setup import dress
 from quicknotes.ui.style import logo, mark_svg
 from quicknotes.ui.window import NoteWindow
 
@@ -116,8 +117,7 @@ def gallery(path: Path, images: list[QImage]) -> None:
 
 def main() -> None:
     app = QApplication(sys.argv[:1])
-    app.setStyle("Fusion")
-    fonts.load(app)
+    dress(app)
     ASSETS.mkdir(exist_ok=True)
     (ASSETS / "logo.svg").write_text(mark_svg() + "\n", encoding="utf-8", newline="\n")
     logo(512).pixmap(512, 512).save(str(ASSETS / "logo.png"))

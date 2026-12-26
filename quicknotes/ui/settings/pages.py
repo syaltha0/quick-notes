@@ -17,6 +17,7 @@ from ...core.options import CHOICES, RANGES
 from ...system.desktop import starts_at_login
 from ..controls import Segments, Switch, hint, label
 from ..fonts import FAMILY, chosen
+from ..screen_sketch import ScreenSketch
 from ..style import ACCENT_NAMES, active_colors
 from ..swatches import FontPreview, Swatches
 from .page import Page, combo, number
@@ -30,7 +31,6 @@ class EntriesPage(Page):
         config = self.config
         self.sample = label("", "sample", True)
         self.sample.setAccessibleName(_("Example"))
-        self.fixed.addWidget(label(_("Example"), "field"))
         self.fixed.addWidget(self.sample)
 
         def choice(name, text):
@@ -153,6 +153,14 @@ class WindowPage(Page):
         self.position = combo(CHOICES["position"], config.position)
         self.on_top = Switch(_("Keep the note window on top"), config.on_top)
         self.hide_on_blur = Switch(_("Hide when I click elsewhere"), config.hide_on_blur)
+        self.show_hints = Switch(_("Show key reminders in the note window"), config.hints)
+        self.sketch = ScreenSketch(self.dialog.last_spot)
+        if not self.dialog.wayland:
+            self.fixed.addWidget(self.sketch)
+        self.width_box.valueChanged.connect(self.show_sketch)
+        self.lines.valueChanged.connect(self.show_sketch)
+        self.position.currentIndexChanged.connect(self.show_sketch)
+        self.show_sketch()
         self.heading(_("Size and place"))
         self.field(_("Width"), self.width_box)
         self.field(_("Height"), self.lines)
@@ -163,6 +171,7 @@ class WindowPage(Page):
         self.heading(_("Behavior"))
         self.form.addRow(self.on_top)
         self.form.addRow(self.hide_on_blur)
+        self.form.addRow(self.show_hints)
         self.form.addRow(hint(_("Hiding never deletes your text. It is there when you come back.")))
 
     def changes(self):
@@ -172,43 +181,13 @@ class WindowPage(Page):
             "position": self.position.currentData(),
             "on_top": self.on_top.isChecked(),
             "hide_on_blur": self.hide_on_blur.isChecked(),
-        }
-
-
-class AccessibilityPage(Page):
-    title = N_("Accessibility")
-    glyph = "person"
-
-    def build(self):
-        config = self.config
-        low, high = RANGES["scale"]
-        sizes = {str(value): f"{value} %" for value in range(low, high + 1, 25)}
-        self.scale = combo(sizes, str(config.scale))
-        self.animate = Switch(_("Animate the interface"), config.animate)
-        self.show_hints = Switch(_("Show key reminders in the note window"), config.hints)
-        self.heading(_("Readability"))
-        self.field(_("Interface size"), self.scale)
-        self.form.addRow(
-            hint(_("Scales every button and label. The app restarts to change the size."))
-        )
-        self.form.addRow(
-            hint(
-                _(
-                    "Appearance has two high-contrast themes. "
-                    "“Match the system” switches to them when your system asks for more contrast."
-                )
-            )
-        )
-        self.heading(_("Motion and guidance"))
-        self.form.addRow(self.animate)
-        self.form.addRow(self.show_hints)
-
-    def changes(self):
-        return {
-            "scale": int(self.scale.currentData()),
-            "animate": self.animate.isChecked(),
             "hints": self.show_hints.isChecked(),
         }
+
+    def show_sketch(self):
+        self.sketch.set_window(
+            self.width_box.value(), self.lines.value(), self.position.currentData()
+        )
 
 
 class GeneralPage(Page):
@@ -220,11 +199,31 @@ class GeneralPage(Page):
         self.language = combo(CHOICES["language"], config.language)
         self.login = Switch(_("Start in the background when I sign in"), starts_at_login())
         self.notify = Switch(_("Show a notification after saving"), config.notify)
-        self.drafts = Switch(_("Keep drafts on this device"), config.drafts)
         self.heading(_("Language and startup"))
         self.field(_("Language"), self.language)
         self.form.addRow(self.login)
         self.form.addRow(self.notify)
+
+        low, high = RANGES["scale"]
+        sizes = {str(value): f"{value} %" for value in range(low, high + 1, 25)}
+        self.scale = combo(sizes, str(config.scale))
+        self.animate = Switch(_("Animate the interface"), config.animate)
+        self.heading(_("Accessibility"))
+        self.field(_("Interface size"), self.scale)
+        self.form.addRow(
+            hint(_("Scales every button and label. The app restarts to change the size."))
+        )
+        self.form.addRow(self.animate)
+        self.form.addRow(
+            hint(
+                _(
+                    "Appearance has two high-contrast themes. "
+                    "“Match the system” switches to them when your system asks for more contrast."
+                )
+            )
+        )
+
+        self.drafts = Switch(_("Keep drafts on this device"), config.drafts)
         self.heading(_("Privacy"))
         self.form.addRow(self.drafts)
         self.form.addRow(
@@ -240,5 +239,7 @@ class GeneralPage(Page):
         return {
             "language": self.language.currentData(),
             "notify": self.notify.isChecked(),
+            "scale": int(self.scale.currentData()),
+            "animate": self.animate.isChecked(),
             "drafts": self.drafts.isChecked(),
         }

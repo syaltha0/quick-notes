@@ -1,9 +1,10 @@
 """Choice popups keep Qt's combobox model, keyboard handling and accessibility."""
 
-from PySide6.QtCore import QEvent, QRect, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPen
 from PySide6.QtWidgets import QComboBox, QFontComboBox, QListView, QStyle, QStyledItemDelegate
 
+from . import motion
 from .style import icon
 
 
@@ -106,6 +107,10 @@ class ChoiceList(QListView):
             # delegate uses a fixed sample column and elides long family names.
             obj.setFixedWidth(self.box.width())
             self.leave_a_gap(obj)
+            motion.prepare(obj)
+            motion.enter(obj, offset=QPoint(0, 0))
+        if event.type() == QEvent.Type.Hide and obj is self.window():
+            motion.stop(obj, "float")
         if event.type() == QEvent.Type.Paint and obj is self.window():
             c = self.panel.last_colors
             painter = QPainter(obj)

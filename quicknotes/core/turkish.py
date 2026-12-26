@@ -141,6 +141,8 @@ TURKISH = {
     "Key": "Tuş",
     "Note": "Not",
     "Remove": "Kaldır",
+    "Less": "Azalt",
+    "More": "Artır",
     "Add a key": "Tuş ekle",
     "Open the window on that note from anywhere": "Pencereyi her yerden o notla aç",
     "Press {keys} for example.": "Örneğin {keys} tuşlarına bas.",
@@ -231,7 +233,6 @@ TURKISH = {
     "Hiding never deletes your text. It is there when you come back.": (
         "Gizlemek yazdıklarını silmez. Döndüğünde bıraktığın gibi bulursun."
     ),
-    "Readability": "Okunabilirlik",
     "Interface size": "Arayüz boyutu",
     "Scales every button and label. The app restarts to change the size.": (
         "Bütün düğmeleri ve yazıları birlikte büyütür ya da küçültür. Değişince uygulama yeniden başlar."
@@ -241,7 +242,6 @@ TURKISH = {
         "Görünüm bölümünde iki yüksek kontrast teması var. “Sisteme uy” seçiliyken, sistemin "
         "yüksek kontrast kullanıyorsa uygulama da bu temalara geçer."
     ),
-    "Motion and guidance": "Hareket ve ipuçları",
     "Animate the interface": "Arayüz animasyonları",
     "Show key reminders in the note window": "Not penceresinde tuş ipuçlarını göster",
     "Save and hide": "Kaydet ve gizle",

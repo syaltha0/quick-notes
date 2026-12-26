@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLayout,
     QScrollArea,
-    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -18,6 +17,7 @@ from PySide6.QtWidgets import (
 from ...core.i18n import _
 from ...core.options import RANGES
 from ..controls import label
+from ..number_box import NumberBox
 
 if TYPE_CHECKING:
     from .dialog import Settings
@@ -31,13 +31,8 @@ def combo(options: dict[str, str], current: str) -> QComboBox:
     return control
 
 
-def number(name: str, value: int, unit: str, step: int = 1) -> QSpinBox:
-    control = QSpinBox()
-    control.setRange(*RANGES[name])
-    control.setValue(value)
-    control.setSuffix(unit)
-    control.setSingleStep(step)
-    return control
+def number(name: str, value: int, unit: str, step: int = 1) -> NumberBox:
+    return NumberBox(value, *RANGES[name], unit, step)
 
 
 class Page(QWidget):
@@ -105,7 +100,7 @@ class Page(QWidget):
         form = QFormLayout(parent)
         form.setContentsMargins(0, 0, 0, 0)
         form.setHorizontalSpacing(16)
-        form.setVerticalSpacing(12)
+        form.setVerticalSpacing(10)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)

@@ -19,6 +19,7 @@ from ...core.options import Options, default_options
 from .. import motion
 from ..choices import ChoiceList
 from ..controls import Glider, announce, button, hint
+from ..number_box import NumberBox
 from ..panel import Panel
 from ..style import colors, icon
 from ..swatches import Swatches
@@ -26,7 +27,6 @@ from .about import AboutPage
 from .notes import NotesPage
 from .page import Page
 from .pages import (
-    AccessibilityPage,
     AppearancePage,
     EntriesPage,
     GeneralPage,
@@ -35,21 +35,21 @@ from .pages import (
 from .shortcuts import ShortcutsPage
 
 # The section that shows updates.
-ABOUT = 7
+ABOUT = 6
 
 
 class Settings(Panel):
     def __init__(self, parent, config: Options, apply: Callable[[Options, bool], None]):
-        super().__init__(parent, _("Settings"), "settings", 880, 810)
+        super().__init__(parent, _("Settings"), "settings", 880, 750)
         self.config = config
         self.apply_config = apply
         self.data = parent.data
         self.updater = parent.updater
+        self.last_spot = parent.state.spot
         self.notes = NotesPage(self)
         self.entries = EntriesPage(self)
         self.appearance = AppearancePage(self)
         self.placement = WindowPage(self)
-        self.accessibility = AccessibilityPage(self)
         self.shortcuts = ShortcutsPage(self)
         self.general = GeneralPage(self)
         self.about = AboutPage(self)
@@ -58,7 +58,6 @@ class Settings(Panel):
             self.entries,
             self.appearance,
             self.placement,
-            self.accessibility,
             self.shortcuts,
             self.general,
             self.about,
@@ -72,6 +71,9 @@ class Settings(Panel):
         self.notes.signed_in.connect(self.commit)
         self.notes.mode.changed.connect(self.error.clear)
         self.appearance.look_changed.connect(self.refresh)
+        self.shortcuts.key.keySequenceChanged.connect(
+            lambda sequence: self.notes.keys.follow(sequence.toString())
+        )
         self.refresh()
         self.arrange()
 
@@ -168,6 +170,8 @@ class Settings(Panel):
         self.color_nav()
         for page in self.sections:
             page.refresh()
+        for box in self.findChildren(NumberBox):
+            box.set_colors(c)
         self.uncover_from_swatch(layer)
 
     def uncover_from_swatch(self, layer: motion.Cover | None):

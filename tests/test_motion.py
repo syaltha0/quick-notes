@@ -97,6 +97,25 @@ def test_controls_settle_on_the_last_choice(app, moving, window):
     dialog.deleteLater()
 
 
+def test_list_fades_in_where_it_stays(app, moving, window):
+    window.reveal()
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.show()
+    dialog.show_section(3)
+    QTest.qWait(SLOW)
+    assert not app.isEffectEnabled(Qt.UIEffect.UI_AnimateCombo)
+    box = dialog.placement.position
+    popup = box.view().window()
+    for _time in range(2):
+        box.showPopup()
+        first = popup.geometry()
+        assert popup.windowOpacity() < 0.5
+        QTest.qWait(SLOW)
+        assert popup.geometry() == first and popup.windowOpacity() == 1
+        box.hidePopup()
+    dialog.reject()
+
+
 @pytest.fixture
 def note(app):
     note = Toast()
