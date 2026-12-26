@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/syaltha0/quick-notes/actions/workflows/checks.yml"><img src="https://github.com/syaltha0/quick-notes/actions/workflows/checks.yml/badge.svg" alt="Checks"></a>
-  <img src="https://img.shields.io/badge/version-0.9%20preview-23694f" alt="Version 0.9 preview">
+  <a href="https://github.com/syaltha0/quick-notes/releases/latest"><img src="https://img.shields.io/github/v/release/syaltha0/quick-notes?color=23694f" alt="Latest version"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-23694f" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/python-3.11%2B-23694f" alt="Python 3.11 or newer">
   <img src="https://img.shields.io/badge/Nextcloud%20Notes-API%201.2%2B-23694f" alt="Nextcloud Notes API 1.2 or newer">
@@ -12,11 +12,11 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-23694f" alt="MIT License"></a>
 </p>
 
-Press **Ctrl+Alt+N**, type, press **Enter**. Your text is added to a Markdown note in the folder you choose, or straight to Nextcloud Notes.
+Press your shortcut, type, press **Enter**. Your text is added to a Markdown note in the folder you choose, or straight to Nextcloud Notes.
 
 - Pick or create a note with **Ctrl+K**, undo the last save with **Ctrl+Shift+Z**
 - Paste screenshots with **Ctrl+V**, look at the note with **Ctrl+P**
-- Give a note its own key, such as **Alt+W** for work
+- Give a note its own key
 - Entries wait on your device while Nextcloud is offline
 - Optional time, bullets, checkboxes and daily notes
 - Themes, fonts, high contrast and interface scaling
@@ -24,9 +24,22 @@ Press **Ctrl+Alt+N**, type, press **Enter**. Your text is added to a Markdown no
 
 ![Themes](assets/themes.png)
 
-## Install
+## Download
 
-**Windows** (needs [uv](https://docs.astral.sh/uv/))
+| System | File |
+|---|---|
+| **Windows 10, 11** | [Installer](https://github.com/syaltha0/quick-notes/releases/latest/download/QuickNotes-Setup.exe) or [portable](https://github.com/syaltha0/quick-notes/releases/latest/download/QuickNotes-Portable.zip) |
+| **Arch, CachyOS, Manjaro** | [.pkg.tar.zst](https://github.com/syaltha0/quick-notes/releases/latest/download/quick-notes-any.pkg.tar.zst), then `sudo pacman -U <file>` |
+| **Ubuntu 22.04+, Debian 12+, Mint** | [.deb](https://github.com/syaltha0/quick-notes/releases/latest/download/quick-notes_amd64.deb), then `sudo apt install ./<file>` |
+| **Fedora, openSUSE** | [.rpm](https://github.com/syaltha0/quick-notes/releases/latest/download/quick-notes.x86_64.rpm), then `sudo dnf install ./<file>` |
+| **Other Linux** | [AppImage](https://github.com/syaltha0/quick-notes/releases/latest/download/QuickNotes-x86_64.AppImage), then make it executable and open it |
+
+The files are not signed, so Windows may show a warning on the first start. Choose **More info → Run anyway**, or compare the file with [SHA256SUMS.txt](https://github.com/syaltha0/quick-notes/releases/latest/download/SHA256SUMS.txt) first.
+
+On Linux, KDE Plasma picks up the shortcut from the installed package. On other desktops and with the AppImage, add one in the system settings. **Settings → Shortcuts** shows the command for it.
+
+<details>
+<summary>Run from source</summary>
 
 ```sh
 git clone https://github.com/syaltha0/quick-notes
@@ -34,16 +47,9 @@ cd quick-notes
 uv run main.py
 ```
 
-**Arch Linux, CachyOS**
+Needs [uv](https://docs.astral.sh/uv/). [QuickNotes-Linux.tar.gz](https://github.com/syaltha0/quick-notes/releases/latest/download/QuickNotes-Linux.tar.gz) installs for one user with the distribution's PySide6: `python install_linux.py`.
 
-```sh
-sudo pacman -S --needed git pyside6 libsecret
-git clone https://github.com/syaltha0/quick-notes
-cd quick-notes
-python install_linux.py
-```
-
-On Linux, assign the shortcut in your desktop's settings if **Ctrl+Alt+N** does not work.
+</details>
 
 ## Nextcloud
 

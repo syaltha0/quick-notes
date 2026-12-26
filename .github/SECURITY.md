@@ -2,7 +2,7 @@
 
 Please report security problems through a [private advisory](https://github.com/syaltha0/quick-notes/security/advisories/new), not a public issue. Describe the steps and the version you use. Never include real notes or passwords.
 
-Only the latest version on `main` receives fixes for now.
+Only the latest release receives fixes.
 
 ## What Quick Notes protects
 
@@ -16,4 +16,4 @@ Only the latest version on `main` receives fixes for now.
 
 ## What it does not protect
 
-Settings, drafts and entries waiting for a connection are plain files, readable by anyone who can use your account. Your notes are as private as the folder or server that holds them.
+Settings, drafts and entries waiting for a connection are plain files, also in a portable copy, readable by anyone who can use your account. Your notes are as private as the folder or server that holds them.

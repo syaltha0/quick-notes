@@ -10,6 +10,7 @@ on:
       - "tools/build_*.py"
       - "tests/live/*packages*"
       - "tests/live/linux_session.sh"
+      - "tests/live/kde_shortcut.sh"
       - "install_linux.py"
       - "uv.lock"
       - "quicknotes/core/packaged.py"
@@ -123,6 +124,7 @@ jobs:
         include:
           - { kind: deb, system: "ubuntu:22.04" }
           - { kind: deb, system: "ubuntu:24.04" }
+          - { kind: deb, system: "debian:12" }
           - { kind: deb, system: "debian:13" }
           - { kind: rpm, system: "fedora:latest" }
           - { kind: rpm, system: "opensuse/tumbleweed" }
@@ -143,3 +145,20 @@ jobs:
         run: >
           docker run --rm -v "$PWD:/work:ro" "${{ matrix.system }}"
           sh /work/tests/live/linux_packages.sh "${{ matrix.kind }}" /work/packages
+
+  kde:
+    name: KDE opens the app with its shortcut
+    needs: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-linux
+          path: packages
+      - run: >
+          docker run --rm -v "$PWD:/work:ro" archlinux:latest
+          sh /work/tests/live/kde_shortcut.sh /work/packages
