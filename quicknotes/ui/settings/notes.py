@@ -1,5 +1,6 @@
 """Where notes are kept: a folder or a Nextcloud account."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Signal, Slot
@@ -73,6 +74,7 @@ class NotesPage(Page):
             hint(_("Give a note its own key. With the window open, Alt and that key select it."))
         )
         self.keys = NoteKeys(self, config.note_keys, config.hotkey)
+        self.keys.dropped.connect(self.edited)
         self.form.addRow(self.keys)
         self.left(button(_("Add a key"), lambda: self.keys.add().char.setFocus()))
         self.everywhere = Switch(
@@ -84,7 +86,7 @@ class NotesPage(Page):
         self.mode.changed.connect(self.change_mode)
         self.path.editingFinished.connect(self.reload)
         for control in (self.server, self.username, self.password):
-            control.textChanged.connect(self.connection.clear)
+            control.textChanged.connect(self.show_pending)
         self.change_mode()
 
     def folder_part(self) -> QWidget:
@@ -130,8 +132,7 @@ class NotesPage(Page):
                 )
             )
         )
-        self.test = button(_("Test connection"), self.probe)
-        self.left(self.test, form=form)
+        self.left(button(_("Connect"), self.sign_in), form=form)
         self.connection = hint("")
         form.addRow(self.connection)
         return self.cloud
@@ -146,7 +147,7 @@ class NotesPage(Page):
         return self.mode.value() == "remote"
 
     def change_mode(self):
-        self.connection.clear()
+        self.show_pending()
         self.local.setVisible(not self.remote())
         self.cloud.setVisible(self.remote())
         self.reload()
@@ -166,77 +167,93 @@ class NotesPage(Page):
         self.default_note.setCurrentIndex(index)
         if index < 0:
             self.default_note.setEditText(current)
+        self.keys.refill()
 
     def browse(self):
         path = QFileDialog.getExistingDirectory(self, _("Notes folder"), self.path.text())
         if path:
             self.path.setText(path)
             self.reload()
+            self.edited.emit()
 
     def changes(self):
-        remote = self.remote()
-        found = {
-            "remote": remote,
-            "default_note": note_name(self.default_note.currentText(), remote=remote),
-            "note_keys": self.keys.value(remote=remote),
-            "note_keys_everywhere": self.everywhere.isChecked(),
-        }
-        if remote:
-            username = self.username.text().strip()
-            try:
-                server = server_url(self.server.text())
-            except CloudError as error:
-                raise ValueError(str(error)) from None
-            if not username:
-                raise ValueError(_("Enter your Nextcloud username."))
-            return found | {"server": server, "username": username}
+        if self.pending():
+            # The new account counts from the moment the connection works.
+            return {"note_keys_everywhere": self.everywhere.isChecked()}
+        found = self.note_choices()
+        if self.remote():
+            return found
         folder = Path(self.path.text().strip()).expanduser()
         if not folder.is_absolute():
             raise ValueError(_("Enter the full path of the notes folder."))
         return found | {"folder": str(folder)}
 
+    def note_choices(self) -> dict:
+        remote = self.remote()
+        return {
+            "remote": remote,
+            "default_note": note_name(self.default_note.currentText(), remote=remote),
+            "note_keys": self.keys.value(remote=remote),
+            "note_keys_everywhere": self.everywhere.isChecked(),
+        }
+
     # Connecting
 
-    def needs_sign_in(self, config: Options) -> bool:
-        """A new account or password has to work once before it is stored."""
+    def pending(self) -> bool:
+        """An account or password that has not proved to work yet."""
         old = self.config
-        return config.remote and (
-            not old.remote
-            or bool(self.password.text())
-            or (config.server, config.username) != (old.server, old.username)
+        typed = (self.server.text().strip(), self.username.text().strip())
+        return self.remote() and (
+            not old.remote or bool(self.password.text()) or typed != (old.server, old.username)
         )
 
-    def probe(self):
+    def show_pending(self):
+        self.connection.setStyleSheet("")
+        pending = self.pending()
+        self.connection.setText(
+            _("The account is saved as soon as the connection works.") if pending else ""
+        )
+
+    def sign_in(self):
+        """Connect, and keep the account when that works."""
         try:
-            config = self.dialog.options()
-        except ValueError as error:
+            username = self.username.text().strip()
+            if not username:
+                raise ValueError(_("Enter your Nextcloud username."))
+            config = replace(
+                self.config,
+                **self.note_choices(),
+                server=server_url(self.server.text()),
+                username=username,
+            )
+        except (ValueError, CloudError) as error:
             self.show_connection(str(error), error=True)
             return
-        self.connect_account(config, remember=False)
+        self.connect_account(config)
 
-    def connect_account(self, config: Options, *, remember: bool):
+    def connect_account(self, config: Options):
         if self.fetch:
             return
         self.show_connection(_("Connecting…"))
         self.working.emit(True)
-        self.fetch = FetchNotes(config, self.password.text(), remember)
+        self.fetch = FetchNotes(config, self.password.text(), remember=True)
         self.fetch.finished.connect(self.connected)
         self.fetch.start()
-
-    def signing_in(self) -> bool:
-        return self.fetch is not None and self.fetch.remember
 
     @Slot(list, str)
     def connected(self, names, error):
         job, self.fetch = self.fetch, None
+        assert job is not None
         self.working.emit(False)
         if error:
             self.show_connection(error, error=True)
             return
-        self.show_connection(f"{_('Connected')} · {count_notes(len(names))}")
         self.fill_names(names)
-        if job and job.remember:
-            self.signed_in.emit(job.config)
+        self.server.setText(job.config.server)
+        self.signed_in.emit(job.config)
+        self.password.clear()
+        self.password.setPlaceholderText(_("Use the saved password"))
+        self.show_connection(f"{_('Connected')} · {count_notes(len(names))}")
 
     def show_connection(self, text, *, error=False):
         c = active_colors(self)

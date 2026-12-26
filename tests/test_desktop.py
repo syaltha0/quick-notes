@@ -15,7 +15,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from install_linux import install, uninstall
-from quicknotes.app import Resident, load
+from quicknotes.app import QtText, Resident, load
 from quicknotes.core import i18n
 from quicknotes.core.cloud import CloudError, Offline
 from quicknotes.core.keys import key_char, shown
@@ -154,7 +154,7 @@ def test_settings(window):
     dialog.shortcuts.enter.set_value("ctrl")
     dialog.appearance.accent.set_value("#123456")
     dialog.placement.position.setCurrentIndex(dialog.placement.position.findData("cursor"))
-    dialog.submit()
+    assert dialog.save_now()
     saved = load_options(window.data / "settings.json")
     assert saved == window.config
     assert saved.theme == "night" and saved.size == 20 and not saved.enter
@@ -167,6 +167,87 @@ def test_settings(window):
     QTest.keyClick(window.editor, Qt.Key.Key_Return, CTRL)
     wait_saved(window)
     assert not window.isVisible()
+
+
+def test_changes_are_saved_while_the_dialog_stays_open(app, window):
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.show()
+    path = window.data / "settings.json"
+    dialog.appearance.theme.set_value("plum")
+    for _step in range(3):
+        dialog.placement.width_box.more.click()
+    assert not path.exists()
+    QTest.qWait(400)
+    assert dialog.isVisible() and window.isVisible()
+    assert load_options(path).theme == "plum" and load_options(path).width == 640
+    assert window.config.width == 640 and dialog.status.text() == "Saved"
+    dialog.placement.on_top.click()
+    QTest.qWait(400)
+    assert window.isVisible() and dialog.isVisible() and not window.config.on_top
+    assert not window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+    dialog.undo_changes()
+    fresh = dialog.replacement
+    assert fresh and fresh.isVisible() and not dialog.isVisible()
+    assert window.config.theme == "laurel" and window.config.width == 580
+    assert fresh.appearance.theme.value() == "laurel" and not fresh.revert.isVisible()
+    fresh.reject()
+    fresh.deleteLater()
+
+
+def test_language_changes_inside_the_open_dialog(window):
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.show()
+    dialog.show_section(5)
+    dialog.general.language.setCurrentIndex(dialog.general.language.findData("tr"))
+    assert dialog.save_now()
+    fresh = dialog.replacement
+    assert fresh and fresh.isVisible() and fresh.windowTitle() == "Ayarlar"
+    assert fresh.pages.currentIndex() == 5 and window.submit.text() == "Kaydet"
+    fresh.reject()
+    fresh.deleteLater()
+
+
+def test_taken_shortcut_does_not_hold_back_other_changes(window, monkeypatch):
+    def taken(key):
+        if key != "Ctrl+Alt+N":
+            raise ValueError("taken")
+
+    monkeypatch.setattr(window.hotkey, "bind", taken)
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.shortcuts.show_key("Ctrl+Alt+M")
+    if WINDOWS:
+        assert not dialog.save_now() and dialog.status.text() == "taken"
+    dialog.appearance.theme.set_value("sky")
+    assert dialog.save_now()
+    assert window.config.theme == "sky" and window.config.hotkey == "Ctrl+Alt+N"
+
+
+def test_invalid_folder_is_reported_once_before_closing(window):
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.show()
+    dialog.notes.path.setText("notes")
+    dialog.reject()
+    assert dialog.isVisible() and "full path" in dialog.status.text()
+    dialog.reject()
+    assert not dialog.isVisible() and window.config.folder == str(window.data / "notes")
+
+
+def test_new_scale_offers_a_restart(window):
+    restarts = []
+    window.restart.connect(lambda: restarts.append(window.config.scale))
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.show()
+    dialog.show_section(5)
+    assert not dialog.general.restart.isVisible()
+    dialog.general.scale.setCurrentIndex(dialog.general.scale.findData("150"))
+    assert dialog.save_now() and dialog.general.restart.isVisible() and not restarts
+    dialog.general.restart.click()
+    assert restarts == [150]
+    dialog.reject()
+
+
+def test_key_names_stay_as_they_are_on_the_keyboard():
+    assert QtText().translate("QShortcut", "Ctrl") == "Ctrl"
 
 
 def test_opening_and_applying_settings_changes_nothing(window):
@@ -191,7 +272,7 @@ def test_stamp_reaches_the_note_but_not_the_draft(window):
     dialog = Settings(window, window.config, window.apply_options)
     dialog.entries.stamp.set_value("datetime")
     assert "14:05" in dialog.entries.sample.text()
-    dialog.submit()
+    assert dialog.save_now()
     window.set_target("Başka.md")
     window.editor.setPlainText("süt al")
     window.dismiss()
@@ -268,8 +349,7 @@ def test_note_keys_in_settings(window):
     assert len(page.keys.rows) == 1
     row = page.keys.add("", "")
     row.char.setText("k")
-    with pytest.raises(ValueError):
-        dialog.options()
+    assert dialog.options().note_keys == {"i": "İş.md"}
     row.name.setEditText("Kitaplar")
     assert dialog.options().note_keys == {"i": "İş.md", "k": "Kitaplar.md"}
     row.char.setText("i")
@@ -277,8 +357,37 @@ def test_note_keys_in_settings(window):
         dialog.options()
     assert dialog.pages.currentWidget() is page
     page.keys.drop(row)
-    dialog.submit()
-    assert load_options(window.data / "settings.json").note_keys == {"i": "İş.md"}
+    assert dialog.save_now()
+    assert window.config.note_keys == {"i": "İş.md"}
+
+
+def test_note_of_a_saved_key_can_be_changed(app, window):
+    folder = window.data / "notes"
+    folder.mkdir()
+    for name in ("Fikirler", "Kitaplar"):
+        (folder / f"{name}.md").touch()
+    window.config = replace(window.config, note_keys={"k": "Kitaplar.md"})
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.show()
+    app.processEvents()
+    for row in (dialog.notes.keys.rows[0], dialog.notes.keys.add()):
+        box = row.name
+        row.char.setText("k" if row is dialog.notes.keys.rows[0] else "f")
+        index = box.findText("Fikirler.md")
+        assert index >= 0
+        box.showPopup()
+        app.processEvents()
+        view = box.view()
+        spot = view.visualRect(box.model().index(index, 0)).center()
+        QTest.mouseMove(view.viewport(), spot)
+        QTest.qWait(QApplication.doubleClickInterval() + 50)  # Qt ignores a click right away.
+        QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=spot)
+        app.processEvents()
+        assert box.currentText() == "Fikirler.md"
+        row.name.setEditText("Fikirler.md")
+    assert dialog.save_now()
+    assert window.config.note_keys == {"k": "Fikirler.md", "f": "Fikirler.md"}
+    dialog.reject()
 
 
 def test_picker_gives_and_takes_note_keys(window):
@@ -471,16 +580,15 @@ def test_remote_setup_picker_and_save(window, monkeypatch):
     dialog.notes.server.setText("https://cloud.example.test")
     dialog.notes.username.setText("demo")
     dialog.notes.password.setText("fake")
-    dialog.notes.probe()
-    assert QThreadPool.globalInstance().waitForDone(3000)
-    QApplication.processEvents()
-    assert dialog.notes.connection.text() == "Connected · 1 note"
-    assert saved == []
+    assert dialog.save_now() and not window.config.remote
+    assert "as soon as" in dialog.notes.connection.text()
     dialog.notes.default_note.setCurrentText("Okul/Ders.md")
-    dialog.submit()
+    dialog.notes.sign_in()
     assert QThreadPool.globalInstance().waitForDone(3000)
     QApplication.processEvents()
     assert saved == [("demo", "fake")]
+    assert dialog.notes.connection.text() == "Connected · 1 note"
+    assert not dialog.notes.password.text() and not dialog.notes.pending()
     path = window.data / "settings.json"
     assert "fake" not in path.read_text(encoding="utf-8")
     assert load_options(path).remote and window.target == "Okul/Ders.md"

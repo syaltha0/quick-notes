@@ -103,6 +103,8 @@ class Panel(QDialog):
         self.images = QTemporaryDir()
         self.wanted = QSize(width, height)
         self.closing = False
+        # Appears without an animation, in place of another dialog.
+        self.quiet = False
         self.wayland = parent.wayland
         self.surface = Surface(self)
         self.root = self.surface.body
@@ -142,7 +144,8 @@ class Panel(QDialog):
         display = self.screen()
         display.availableGeometryChanged.connect(self.refit, Qt.ConnectionType.UniqueConnection)
         watch_focus(self)
-        motion.enter(self)
+        if not self.quiet:
+            motion.enter(self)
 
     def done(self, result):
         if not self.closing:

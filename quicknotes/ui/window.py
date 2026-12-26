@@ -32,9 +32,10 @@ from .panel import Surface
 from .picker import NotePicker
 from .placement import place
 from .saving import Entry, Saver, explain
-from .settings import Settings
+from .settings import run_settings
 from .style import colors, dress_menu, icon, logo, palette, sheet
 from .updater import Updater
+from .waiting import wants_entry_back
 
 
 class NoteWindow(QWidget):
@@ -51,6 +52,7 @@ class NoteWindow(QWidget):
         self.state = State(data / "state.json")
         self.updater = Updater(data, self.state)
         self.target = config.default_note
+        self.running_scale = config.scale
         self.quitting = False
         self.leaving = False
         # The user asked to send the waiting entries and wants to know why it failed.
@@ -182,7 +184,12 @@ class NoteWindow(QWidget):
         if self.config.on_top:
             flags |= Qt.WindowType.WindowStaysOnTopHint
         if self.windowFlags() != flags:
-            self.setWindowFlags(flags)
+            if self.isVisible():
+                # setWindowFlags() would hide the window and every dialog on it.
+                self.overrideWindowFlags(flags)
+                self.windowHandle().setFlags(flags)
+            else:
+                self.setWindowFlags(flags)
         c = colors(self.config)
         self.surface.set_look(c, self.config.corners)
         self.setPalette(palette(c))
@@ -528,14 +535,7 @@ class NoteWindow(QWidget):
             return
         self.reporting = False
         self.reveal()
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle(_("Entries are still waiting"))
-        box.setText(explain(error, remote=self.config.remote))
-        take = box.addButton(_("Edit the first one"), QMessageBox.ButtonRole.ActionRole)
-        box.addButton(QMessageBox.StandardButton.Close)
-        box.exec()
-        if box.clickedButton() is take:
+        if wants_entry_back(self, explain(error, remote=self.config.remote)):
             self.take_back()
 
     def take_back(self):
@@ -660,39 +660,36 @@ class NoteWindow(QWidget):
             if login != was_enabled and starts_at_login() != was_enabled:
                 set_startup(was_enabled)
             raise
+        before = self.config
         location = ("folder", "default_note", "remote", "server", "username")
-        if any(getattr(config, name) != getattr(self.config, name) for name in location):
+        if any(getattr(config, name) != getattr(before, name) for name in location):
             self.target = config.default_note
         self.config = config
         self.bind_note_keys()
         self.write_draft()
+        self.follow(before)
+
+    def follow(self, before: Options):
+        """Put changed settings into effect while the window stays where it is."""
+        config = self.config
+        if config.language != before.language:
+            set_language(config.language)
+            self.language_changed.emit()
+        self.retranslate()
+        self.updater.schedule(config.updates)
+        shape = ("width", "lines", "size", "family", "position")
+        if self.isVisible() and any(getattr(config, n) != getattr(before, n) for n in shape):
+            self.fit(self.screen().availableGeometry())
+        else:
+            self.update_target()
 
     def settings(self, section: int = 0):
         if self.saver.locked or QApplication.activeModalWidget():
             return
-        visible = self.isVisible()
-        before = self.config
-        dialog = Settings(self, before, self.apply_options)
         # A clicked button passes its checked state, which is not a section.
-        dialog.show_section(section if type(section) is int else 0)
-        accepted = dialog.exec()
-        dialog.deleteLater()
-        if accepted and self.follow(before):
-            return
-        if visible:
-            self.reveal()
-
-    def follow(self, before: Options) -> bool:
-        """Put new settings into effect. True when the app restarts for them."""
-        if self.config.language != before.language:
-            set_language(self.config.language)
-            self.language_changed.emit()
-        self.retranslate()
-        self.updater.schedule(self.config.updates)
-        if self.config.scale != before.scale and self.text_is_safe():
-            self.restart.emit()
-            return True
-        return False
+        run_settings(self, section if type(section) is int else 0)
+        if self.isVisible():
+            self.editor.setFocus()
 
     def text_is_safe(self) -> bool:
         """Closing now loses nothing."""

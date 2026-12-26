@@ -22,6 +22,13 @@ TURKISH = {
     "Saving…": "Kaydediliyor…",
     "Saved": "Kaydedildi",
     "Undo": "Geri al",
+    "Undo changes": "Değişiklikleri geri al",
+    "Restart now": "Şimdi yeniden başlat",
+    "Save the text in the note window first.": "Önce not penceresindeki metni kaydet.",
+    "Connect": "Bağlan",
+    "The account is saved as soon as the connection works.": (
+        "Hesabın, bağlantı kurulur kurulmaz kaydedilir."
+    ),
     "Close": "Kapat",
     "Undoing…": "Geri alınıyor…",
     "Save undone": "Kayıt geri alındı",
@@ -99,7 +106,6 @@ TURKISH = {
     "Close (Esc)": "Kapat (Esc)",
     # Settings
     "Settings": "Ayarlar",
-    "Apply": "Uygula",
     "Entries": "Kayıtlar",
     "Appearance": "Görünüm",
     "Window": "Pencere",
@@ -123,7 +129,6 @@ TURKISH = {
         "Uygulama parolasını Nextcloud'da Kişisel ayarlar → Güvenlik bölümünden oluştur. Parola "
         "bu cihazın parola kasasında saklanır."
     ),
-    "Test connection": "Bağlantıyı dene",
     "Connecting…": "Bağlanıyor…",
     "Connected": "Bağlandı",
     "Default note": "Varsayılan not",
@@ -151,9 +156,6 @@ TURKISH = {
     ),
     "This needs an opening shortcut with Ctrl, Alt or Win.": (
         "Bunun için açma kısayolunda Ctrl, Alt veya Win olmalı."
-    ),
-    "Every note key needs a letter or digit and a note.": (
-        "Her tuş için bir harf ya da rakam ve bir not seç."
     ),
     "The key {key} is used for two notes.": "{key} tuşu iki nota birden verilmiş.",
     "Press Alt and a letter to give the selected note its own key.": (
@@ -200,7 +202,7 @@ TURKISH = {
     "Black": "Siyah",
     "Dark contrast": "Koyu kontrast",
     "Light contrast": "Açık kontrast",
-    "Match the system": "Sisteme uy",
+    "Automatic": "Sisteme uy",
     "Accent color": "Vurgu rengi",
     "From the theme": "Temanın rengi",
     "Green": "Yeşil",
@@ -234,11 +236,11 @@ TURKISH = {
         "Gizlemek yazdıklarını silmez. Döndüğünde bıraktığın gibi bulursun."
     ),
     "Interface size": "Arayüz boyutu",
-    "Scales every button and label. The app restarts to change the size.": (
-        "Bütün düğmeleri ve yazıları birlikte büyütür ya da küçültür. Değişince uygulama yeniden başlar."
+    "Scales every button and label. It takes effect when the app starts.": (
+        "Bütün düğmeleri ve yazıları birlikte ölçekler. Uygulama yeniden başlayınca geçerli olur."
     ),
     "Appearance has two high-contrast themes. "
-    "“Match the system” switches to them when your system asks for more contrast.": (
+    "“Automatic” switches to them when your system asks for more contrast.": (
         "Görünüm bölümünde iki yüksek kontrast teması var. “Sisteme uy” seçiliyken, sistemin "
         "yüksek kontrast kullanıyorsa uygulama da bu temalara geçer."
     ),

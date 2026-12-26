@@ -41,6 +41,15 @@ def load(path: Path):
         return default_options(), True
 
 
+class QtText(QTranslator):
+    """Qt's own words, except its Turkish key names, which nobody finds on a keyboard."""
+
+    def translate(self, context, source, disambiguation=None, n=-1):
+        if context == "QShortcut":
+            return source
+        return super().translate(context, source, disambiguation, n)
+
+
 class Resident(QObject):
     """Connects the window to the tray and to later launches."""
 
@@ -49,7 +58,7 @@ class Resident(QObject):
         self.app = app
         self.window = window
         self.server = server
-        self.translator = QTranslator()
+        self.translator = QtText()
         self.tray = QSystemTrayIcon(app.windowIcon(), app)
         self.tray.setToolTip("Quick Notes")
         self.menu = QMenu()

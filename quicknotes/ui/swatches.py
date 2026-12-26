@@ -149,7 +149,7 @@ class Swatches(QWidget):
         self.columns = 0
         for i, (key, name) in enumerate(self.names.items()):
             self.group.addButton(Swatch(key, _(name), themes), i)
-        self.arrange(3 if themes else len(self.names))
+        self.arrange(4 if themes else len(self.names))
         if not themes:
             self.grid.setAlignment(Qt.AlignmentFlag.AlignLeft)
         self.set_value(current)
@@ -173,7 +173,7 @@ class Swatches(QWidget):
 
     def resizeEvent(self, event):
         if self.themes:
-            self.arrange(max(1, min(3, (self.width() + 6) // 138)))
+            self.arrange(max(1, min(4, (self.width() + 6) // 134)))
         else:
             self.arrange(max(1, min(len(self.names), (self.width() + 3) // 39)))
         super().resizeEvent(event)

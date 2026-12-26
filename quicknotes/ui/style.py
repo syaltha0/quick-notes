@@ -69,7 +69,7 @@ THEME_NAMES = {
     "black": N_("Black"),
     "contrast": N_("Dark contrast"),
     "contrast-light": N_("Light contrast"),
-    "system": N_("Match the system"),
+    "system": N_("Automatic"),
 }
 ACCENTS = {
     "green": ("#176348", "#8ee3bd"),

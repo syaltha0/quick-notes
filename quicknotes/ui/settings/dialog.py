@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import replace
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
@@ -12,10 +12,12 @@ from PySide6.QtWidgets import (
     QPushButton,
     QStackedWidget,
     QVBoxLayout,
+    QWidget,
 )
 
 from ...core.i18n import _
 from ...core.options import Options, default_options
+from ...system.desktop import starts_at_login
 from .. import motion
 from ..choices import ChoiceList
 from ..controls import Glider, announce, button, hint
@@ -39,9 +41,24 @@ ABOUT = 6
 
 
 class Settings(Panel):
-    def __init__(self, parent, config: Options, apply: Callable[[Options, bool], None]):
-        super().__init__(parent, _("Settings"), "settings", 880, 750)
+    """Every change is saved and used at once. The window stays open until it is closed."""
+
+    def __init__(
+        self,
+        parent,
+        config: Options,
+        apply: Callable[[Options, bool], None],
+        opened: tuple[Options, bool] | None = None,
+    ):
+        super().__init__(parent, _("Settings"), "settings", 880, 790)
+        self.note_window = parent
         self.config = config
+        # What "Undo changes" returns to, also after the dialog had to rebuild itself.
+        self.opened = opened or (config, starts_at_login())
+        self.replacement: Settings | None = None
+        self.warned = False
+        self.save_timer = QTimer(self, singleShot=True, interval=250)
+        self.save_timer.timeout.connect(self.save_now)
         self.apply_config = apply
         self.data = parent.data
         self.updater = parent.updater
@@ -69,7 +86,10 @@ class Settings(Panel):
                 ChoiceList(choice, self)
         self.notes.working.connect(self.wait)
         self.notes.signed_in.connect(self.commit)
-        self.notes.mode.changed.connect(self.error.clear)
+        for page in self.sections:
+            for control in page.findChildren(QWidget):
+                page.follow(control)
+            page.edited.connect(self.edited)
         self.appearance.look_changed.connect(self.refresh)
         self.shortcuts.key.keySequenceChanged.connect(
             lambda sequence: self.notes.keys.follow(sequence.toString())
@@ -107,19 +127,20 @@ class Settings(Panel):
 
     def add_buttons(self):
         row = QHBoxLayout()
-        self.error = hint("")
-        row.addWidget(self.error, 1)
-        row.addWidget(button(_("Cancel"), self.reject))
-        self.save = button(_("Apply"), self.submit, "primary")
-        self.save.setDefault(True)
-        row.addWidget(self.save)
+        self.status = hint("")
+        row.addWidget(self.status, 1)
+        self.revert = button(_("Undo changes"), self.undo_changes)
+        row.addWidget(self.revert)
+        self.close_text = button(_("Close"), self.reject, "primary")
+        row.addWidget(self.close_text)
         self.root.addLayout(row)
+        self.show_revert()
 
     # Sections
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if hasattr(self, "save"):
+        if hasattr(self, "close_text"):
             self.arrange()
 
     def arrange(self):
@@ -166,7 +187,6 @@ class Settings(Panel):
         # Only new colors are worth a transition. Moving a number has to stay immediate.
         layer = motion.cover(self) if colors(config) != self.last_colors else None
         c = self.recolor(config)
-        self.error.setStyleSheet(f"color: {c.warning};")
         self.color_nav()
         for page in self.sections:
             page.refresh()
@@ -181,7 +201,12 @@ class Settings(Panel):
         origin = chosen.mapTo(self, chosen.rect().center()) if chosen else None
         motion.uncover(layer, 420, origin)
 
-    # Applying
+    # Saving
+
+    def edited(self):
+        """Wait for a pause, so holding a button does not write the file on every step."""
+        self.warned = False
+        self.save_timer.start()
 
     def options(self) -> Options:
         """Everything the pages show. Raises ValueError and turns to the page at fault."""
@@ -194,41 +219,92 @@ class Settings(Panel):
                 raise
         return replace(self.config, **found)
 
-    def fail(self, message: str):
-        self.error.setText(message)
-        announce(self.error, message)
+    def tell(self, text: str, *, error: bool = False):
+        c = self.last_colors
+        self.status.setStyleSheet(f"color: {c.warning if error else c.muted};")
+        self.status.setText(text)
+        announce(self.status, text)
 
-    def wait(self, active: bool):
-        self.error.clear()
-        self.pages.setEnabled(not active)
-        self.save.setEnabled(not active)
-
-    def reject(self):
-        # The password is being stored. Closing now would leave that half done.
-        if not self.notes.signing_in():
-            super().reject()
-
-    def submit(self):
+    def save_now(self) -> bool:
+        """Save what the pages show. False when something on them cannot be used."""
+        self.save_timer.stop()
         if self.notes.fetch:
-            return
+            return True
         try:
             config = self.options()
         except ValueError as error:
-            self.fail(str(error))
-            return
-        if self.notes.needs_sign_in(config):
-            self.show_page(self.notes)
-            self.notes.connect_account(config, remember=True)
-        else:
-            self.commit(config)
+            self.tell(str(error), error=True)
+            return False
+        login = self.general.login.isChecked()
+        if config == self.config and login == starts_at_login():
+            if self.status.text():
+                self.tell("")
+            return True
+        return self.commit(config, login)
 
-    def commit(self, config: Options):
+    def commit(self, config: Options, login: bool | None = None) -> bool:
+        before = self.config
+        if login is None:
+            login = self.general.login.isChecked()
         try:
-            self.apply_config(config, self.general.login.isChecked())
+            self.apply_config(config, login)
         except (OSError, ValueError, RuntimeError) as error:
-            self.fail(str(error))
+            self.tell(str(error), error=True)
+            if config.hotkey != before.hotkey:
+                # A shortcut that is taken must not hold back the other changes.
+                self.shortcuts.show_key(before.hotkey)
+            return False
+        self.config = config
+        self.general.show_restart()
+        self.show_revert()
+        self.tell(_("Saved"))
+        if config.language != before.language:
+            self.rebuild()
+        return True
+
+    def show_revert(self):
+        self.revert.setVisible((self.config, starts_at_login()) != self.opened)
+
+    def undo_changes(self):
+        """Return to the settings from when the window was opened."""
+        self.save_timer.stop()
+        if self.commit(*self.opened) and self.replacement is None:
+            self.rebuild()
+
+    def rebuild(self):
+        """Take the place of this dialog with one that shows other values or another language."""
+        fresh = Settings(self.note_window, self.config, self.apply_config, self.opened)
+        fresh.quiet = True
+        fresh.resize(self.size())
+        fresh.move(self.pos())
+        fresh.show_section(self.pages.currentIndex())
+        self.replacement = fresh
+        if self.isVisible():
+            fresh.show()
+        super(Panel, self).done(0)
+
+    def wait(self, active: bool):
+        self.pages.setEnabled(not active)
+        self.revert.setEnabled(not active)
+        self.close_text.setEnabled(not active)
+
+    def reject(self):
+        # The password is being stored. Closing now would leave that half done.
+        if self.notes.fetch or self.closing:
             return
-        self.accept()
+        if not self.save_now() and not self.warned:
+            # Show once what could not be saved. Closing again leaves it behind.
+            self.warned = True
+            return
+        super().reject()
+
+    def restart_app(self):
+        if not self.save_now():
+            return
+        if self.note_window.text_is_safe():
+            self.note_window.restart.emit()
+        else:
+            self.tell(_("Save the text in the note window first."), error=True)
 
     def restore(self):
         answer = QMessageBox.question(
@@ -240,6 +316,19 @@ class Settings(Panel):
         )
         if answer == QMessageBox.StandardButton.RestoreDefaults:
             kept = ("folder", "default_note", "remote", "server", "username", "language")
-            self.commit(
-                replace(default_options(), **{name: getattr(self.config, name) for name in kept})
+            config = replace(
+                default_options(), **{name: getattr(self.config, name) for name in kept}
             )
+            if self.commit(config):
+                self.rebuild()
+
+
+def run_settings(note_window, section: int) -> None:
+    """Show the settings until they are closed, also across a dialog that replaces itself."""
+    dialog: Settings | None = Settings(note_window, note_window.config, note_window.apply_options)
+    dialog.show_section(section)
+    while dialog:
+        dialog.exec()
+        following = dialog.replacement
+        dialog.deleteLater()
+        dialog = following

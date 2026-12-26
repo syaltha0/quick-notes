@@ -107,7 +107,7 @@ def test_everything_fits(app, notes, screen, language):
         assert dialog.pages.height() >= 90
     dialog.show_section(0)
     dialog.notes.mode.set_value("remote")
-    dialog.fail(i18n._("Enter your Nextcloud username."))
+    dialog.tell(i18n._("Enter your Nextcloud username."), error=True)
     app.processEvents()
     app.processEvents()
     found += [f"settings remote {p}" for p in problems(dialog)]
@@ -116,3 +116,27 @@ def test_everything_fits(app, notes, screen, language):
         used.deleteLater()
     app.processEvents()
     assert not found, "\n".join(dict.fromkeys(found))
+
+
+@pytest.mark.parametrize("language", ["tr", "en"])
+def test_pages_need_no_scrolling_on_a_usual_display(app, notes, language):
+    i18n.set_language(language)
+    config = Options(
+        str(notes),
+        entry="bullet",
+        gap="rule",
+        stamp="datetime",
+        note_keys={"i": "Fikirler.md", "k": "Kitaplar.md"},
+    )
+    window = NoteWindow(config, notes)
+    dialog = Settings(window, config, window.apply_options)
+    show(dialog, app, QRect(0, 0, 1707, 1019))
+    longer = {}
+    for index, page in enumerate(dialog.sections):
+        dialog.show_section(index)
+        app.processEvents()
+        app.processEvents()
+        if page.area.verticalScrollBar().maximum():
+            longer[page.title] = page.area.verticalScrollBar().maximum()
+    dialog.reject()
+    assert not longer

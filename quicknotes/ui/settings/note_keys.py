@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from ...core.i18n import _, current
@@ -62,6 +62,8 @@ class KeyRow(QWidget):
 
 
 class NoteKeys(QWidget):
+    dropped = Signal()
+
     def __init__(self, page: "NotesPage", keys: dict[str, str], opening: str):
         super().__init__()
         self.page = page
@@ -75,6 +77,15 @@ class NoteKeys(QWidget):
             self.add(char, name)
         self.explain()
 
+    def refill(self):
+        """The notes were loaded, or another folder was chosen."""
+        for row in self.rows:
+            text = row.name.currentText()
+            row.name.clear()
+            row.name.addItems(self.names())
+            row.name.setCurrentIndex(row.name.findText(text))
+            row.name.setEditText(text)
+
     def names(self) -> list[str]:
         """The names already loaded for the default note."""
         source = self.page.default_note
@@ -84,6 +95,8 @@ class NoteKeys(QWidget):
         row = KeyRow(self, char, name)
         self.rows.append(row)
         self.column.addWidget(row)
+        for control in (row.char, row.name):
+            self.page.follow(control)
         if hasattr(self.page.dialog, "last_colors") and self.window() is self.page.dialog:
             self.refresh()
         return row
@@ -94,6 +107,7 @@ class NoteKeys(QWidget):
         row.hide()
         row.deleteLater()
         self.explain()
+        self.dropped.emit()
 
     def refresh(self):
         for row in self.rows:
@@ -120,14 +134,12 @@ class NoteKeys(QWidget):
         self.reach.setText(text)
 
     def value(self, *, remote: bool) -> dict[str, str]:
-        """The finished list. Raises ValueError for half a row or a key used twice."""
+        """The finished rows. Raises ValueError when two notes share a key."""
         found: dict[str, str] = {}
         for row in self.rows:
             char, name = row.value(), row.name.currentText().strip()
-            if not char and not name:
-                continue
             if not char or not name:
-                raise ValueError(_("Every note key needs a letter or digit and a note."))
+                continue  # The user is still filling this row in.
             if char in found:
                 text = _("The key {key} is used for two notes.")
                 raise ValueError(text.format(key=row.char.text()))

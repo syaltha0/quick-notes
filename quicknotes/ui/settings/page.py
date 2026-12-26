@@ -2,22 +2,27 @@
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QComboBox,
+    QFontComboBox,
     QFormLayout,
     QFrame,
     QHBoxLayout,
+    QKeySequenceEdit,
     QLayout,
+    QLineEdit,
     QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from ...core.i18n import _
-from ...core.options import RANGES
-from ..controls import label
+from ...core.options import RANGES, Options
+from ..controls import Segments, Switch, label
 from ..number_box import NumberBox
+from ..swatches import Swatches
 
 if TYPE_CHECKING:
     from .dialog import Settings
@@ -40,11 +45,12 @@ class Page(QWidget):
 
     title = ""
     glyph = ""
+    # The user changed something. The dialog saves it a moment later.
+    edited = Signal()
 
     def __init__(self, dialog: "Settings"):
         super().__init__()
         self.dialog = dialog
-        self.config = dialog.config
         self.forms: list[QFormLayout] = []
         self.current: QFormLayout | None = None
         outer = QVBoxLayout(self)
@@ -71,8 +77,36 @@ class Page(QWidget):
         self.build()
         self.column.addStretch()
 
+    @property
+    def config(self) -> Options:
+        """The settings as they are saved now."""
+        return self.dialog.config
+
     def build(self) -> None:
         raise NotImplementedError
+
+    def follow(self, control: QWidget) -> None:
+        """Report changes of a control. Typed text counts once the field is left."""
+        inside = (QComboBox, QAbstractSpinBox, QKeySequenceEdit)
+        if isinstance(control, (Segments, Swatches)):
+            control.changed.connect(self.edited)
+        elif isinstance(control, Switch):
+            control.toggled.connect(self.edited)
+        elif isinstance(control, NumberBox):
+            control.valueChanged.connect(self.edited)
+        elif isinstance(control, QFontComboBox):
+            control.currentFontChanged.connect(self.edited)
+        elif isinstance(control, QComboBox):
+            line = control.lineEdit()
+            if line:
+                control.activated.connect(self.edited)
+                line.editingFinished.connect(self.edited)
+            else:
+                control.currentIndexChanged.connect(self.edited)
+        elif isinstance(control, QKeySequenceEdit) or (
+            isinstance(control, QLineEdit) and not isinstance(control.parentWidget(), inside)
+        ):
+            control.editingFinished.connect(self.edited)
 
     def changes(self) -> dict[str, Any]:
         """Option names and their new values. Raises ValueError for input that cannot work."""

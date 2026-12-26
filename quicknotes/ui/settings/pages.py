@@ -15,7 +15,7 @@ from ...core.i18n import N_, _
 from ...core.notes import format_entry, join_entry
 from ...core.options import CHOICES, RANGES
 from ...system.desktop import starts_at_login
-from ..controls import Segments, Switch, hint, label
+from ..controls import Segments, Switch, button, hint, label
 from ..fonts import FAMILY, chosen
 from ..screen_sketch import ScreenSketch
 from ..style import ACCENT_NAMES, active_colors
@@ -211,18 +211,21 @@ class GeneralPage(Page):
         self.heading(_("Accessibility"))
         self.field(_("Interface size"), self.scale)
         self.form.addRow(
-            hint(_("Scales every button and label. The app restarts to change the size."))
+            hint(_("Scales every button and label. It takes effect when the app starts."))
         )
+        self.restart = button(_("Restart now"), self.dialog.restart_app)
+        self.left(self.restart)
         self.form.addRow(self.animate)
         self.form.addRow(
             hint(
                 _(
                     "Appearance has two high-contrast themes. "
-                    "“Match the system” switches to them when your system asks for more contrast."
+                    "“Automatic” switches to them when your system asks for more contrast."
                 )
             )
         )
 
+        self.show_restart()
         self.drafts = Switch(_("Keep drafts on this device"), config.drafts)
         self.heading(_("Privacy"))
         self.form.addRow(self.drafts)
@@ -243,3 +246,7 @@ class GeneralPage(Page):
             "animate": self.animate.isChecked(),
             "drafts": self.drafts.isChecked(),
         }
+
+    def show_restart(self):
+        """Offered only while the running size differs from the chosen one."""
+        self.restart.setVisible(self.config.scale != self.dialog.note_window.running_scale)

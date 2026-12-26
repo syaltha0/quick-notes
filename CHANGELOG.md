@@ -27,6 +27,7 @@ The app is now called Quick Notes.
 ### Changed
 
 - The interface uses the Figtree typeface, and settings are arranged in groups in a larger window.
+- Settings are saved as you change them, the window stays open, and one button undoes the changes. No page needs scrolling on a usual display.
 - The tray menu follows the theme.
 - Numbers have − and + buttons that show when they are pressed, and the Window page draws where the window will open.
 - Choice lists open below their box, and the date format shows its parts instead of a sample date.

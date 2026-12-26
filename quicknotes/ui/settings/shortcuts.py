@@ -1,7 +1,7 @@
 """The opening shortcut and a list of the fixed keys."""
 
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QHBoxLayout, QKeySequenceEdit
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QKeySequenceEdit, QWidget
 
 from ...core.i18n import N_, _
 from ...system.desktop import WINDOWS
@@ -47,11 +47,36 @@ class ShortcutsPage(Page):
             )
         self.field(_("Save and hide"), self.enter)
         self.heading(_("In the note window"))
+        self.cells = []
         for name, key in SHORTCUTS:
-            row = QHBoxLayout()
+            cell = QWidget()
+            row = QHBoxLayout(cell)
+            row.setContentsMargins(0, 0, 0, 0)
             row.addWidget(label(_(name), wrap=True), 1)
             row.addWidget(label(key, "keycap"))
-            self.form.addRow(row)
+            self.cells.append(cell)
+        self.grid = QGridLayout()
+        self.grid.setHorizontalSpacing(32)
+        self.grid.setVerticalSpacing(12)
+        self.form.addRow(self.grid)
+        self.columns = 0
+        self.arrange(1)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.arrange(2 if self.width() >= 560 else 1)
+
+    def arrange(self, columns: int):
+        """Two columns read downwards, like a printed list."""
+        if columns != self.columns:
+            self.columns = columns
+            rows = -(-len(self.cells) // columns)
+            for i, cell in enumerate(self.cells):
+                self.grid.removeWidget(cell)
+                self.grid.addWidget(cell, i % rows, i // rows)
+
+    def show_key(self, shortcut: str):
+        self.key.setKeySequence(QKeySequence(shortcut))
 
     def changes(self):
         found: dict[str, object] = {"enter": self.enter.value() == "enter"}
