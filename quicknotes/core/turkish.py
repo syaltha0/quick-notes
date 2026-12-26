@@ -18,6 +18,15 @@ TURKISH = {
     "Choose a note (Ctrl+K)": "Not seç (Ctrl+K)",
     "Choose a note, current target: {name}": "Not seç, seçili not: {name}",
     "Draft": "Taslak",
+    "Look at the note (Ctrl+P)": "Nota göz at (Ctrl+P)",
+    "Look at the note": "Nota göz at",
+    "Paste text or a picture": "Metin ya da görsel yapıştır",
+    "Remove the picture": "Görseli çıkar",
+    "Picture not added": "Görsel eklenemedi",
+    "Loading…": "Yükleniyor…",
+    "Open the note": "Notu aç",
+    "This note is created with your first entry.": "Bu not, ilk kaydınla birlikte oluşturulacak.",
+    "This note is empty.": "Bu not boş.",
     "Draft not saved": "Taslak saklanamadı",
     "Saving…": "Kaydediliyor…",
     "Saved": "Kaydedildi",
@@ -353,6 +362,11 @@ TURKISH = {
     "The server is limiting requests. Try again in a moment.": (
         "Sunucu istekleri sınırlıyor. Biraz sonra yeniden dene."
     ),
+    "Pictures can be up to 25 MB.": "Görseller en fazla 25 MB olabilir.",
+    "Pictures need Nextcloud Notes 4.12.3 or newer on the server.": (
+        "Görseller için sunucuda Nextcloud Notes 4.12.3 veya daha yenisi gerekiyor."
+    ),
+    "The server did not accept the picture.": "Sunucu görseli kabul etmedi.",
     "Your Nextcloud storage is full.": "Nextcloud depolama alanın dolu.",
     "Enter your Nextcloud username.": "Nextcloud kullanıcı adını gir.",
     "Nextcloud refused the request (HTTP {status}).": (

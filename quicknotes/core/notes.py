@@ -3,12 +3,13 @@
 import os
 import re
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
 from .files import atomic_write
 from .i18n import _
+from .images import FOLDER, Pasted, discard, relink, store_beside
 from .names import note_name
 from .options import DATE_PATTERNS, Options
 
@@ -91,6 +92,8 @@ class Receipt:
     after: str
     config: Options
     note_id: int | None = None
+    # Pictures that were stored next to a local note for this entry.
+    files: tuple[Path, ...] = ()
 
 
 def locate(config: Options, target: str) -> Path:
@@ -100,6 +103,32 @@ def locate(config: Options, target: str) -> Path:
     if path.is_symlink() or not path.resolve().is_relative_to(folder.resolve()):
         raise ValueError(_("Notes can only be saved inside the notes folder."))
     return path
+
+
+def save_entry(config: Options, text: str, target: str, pasted: Pasted) -> Receipt:
+    """Save an entry with its pictures. Either both arrive or neither does."""
+    pictures = pasted.used(text)
+    if not pictures:
+        return save_note(config, text, target)
+    root = Path(config.folder)
+    stored = store_beside(locate(config, target), root, pictures)
+    names = {name: f"{FOLDER}/{path.name}" for name, path in stored.items()}
+    try:
+        receipt = save_note(config, relink(text, names.get), target)
+    except Exception:
+        discard(list(stored.values()))
+        raise
+    return replace(receipt, files=tuple(stored.values()))
+
+
+def read_note(config: Options, target: str) -> str | None:
+    """The text of a local note, or nothing when it does not exist yet."""
+    try:
+        return locate(config, target).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except UnicodeDecodeError:
+        raise ValueError(_("This note is not UTF-8 text.")) from None
 
 
 def save_note(config: Options, text: str, target: str | None = None) -> Receipt:
@@ -143,3 +172,4 @@ def undo_note(receipt: Receipt) -> None:
         path.unlink()
     else:
         atomic_write(path, receipt.before, original)
+    discard(list(receipt.files))

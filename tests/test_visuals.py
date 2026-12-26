@@ -224,4 +224,4 @@ def test_capture_actions_never_overlap(editor, app, width):
     assert editor.folder.width() >= editor.folder.minimumSizeHint().width()
     assert editor.submit.width() >= editor.submit.sizeHint().width()
     assert editor.target in editor.folder.accessibleName()
-    assert not editor.help.isVisible()
+    assert not editor.footer.help.isVisible()

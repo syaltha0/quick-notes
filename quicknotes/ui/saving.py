@@ -9,9 +9,10 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from ..core.cloud import CloudError, Nextcloud, Offline
 from ..core.i18n import _
+from ..core.images import Pasted
 from ..core.log import log, reason
 from ..core.names import expand_name, note_name
-from ..core.notes import Receipt, format_entry, save_note, undo_note
+from ..core.notes import Receipt, format_entry, save_entry, undo_note
 from ..core.options import Options
 from ..core.outbox import Outbox
 from .jobs import Job
@@ -49,7 +50,8 @@ class Saver(QObject):
     def __init__(self, config: Options, data: Path):
         super().__init__()
         self.config = config
-        self.outbox = Outbox(data / "outbox.json")
+        self.pasted = Pasted(data / "pasted")
+        self.outbox = Outbox(data / "outbox.json", self.pasted)
         self.job: Job | None = None
         self.after: Callable[[Job], None] = lambda job: None
         self.locked = False
@@ -120,7 +122,7 @@ class Saver(QObject):
     def deliver(self, config: Options, text: str, name: str) -> Receipt | None:
         """Runs on the worker thread. No receipt means the entry waits for a connection."""
         if not config.remote:
-            return save_note(config, text, name)
+            return save_entry(config, text, name, self.pasted)
         try:
             try:
                 self.outbox.flush(config)
@@ -128,7 +130,7 @@ class Saver(QObject):
                 raise
             except CloudError:
                 pass  # An older entry is stuck. It must not hold this one back.
-            return Nextcloud(config).append(name, text)
+            return Nextcloud(config).append(name, text, pasted=self.pasted)
         except Offline:
             self.outbox.add(config, name, text)
             return None
@@ -197,6 +199,12 @@ class Saver(QObject):
             self.queue_stuck.emit(job.error)
         else:
             self.queue_sent.emit(job.result)
+
+    def clean_pictures(self) -> None:
+        """Forget old pictures, except those of the draft and of waiting entries."""
+        draft = self.outbox.path.with_name("draft.json")
+        text = draft.read_text(encoding="utf-8") if draft.exists() else ""
+        self.pasted.clean(text, *(item["text"] for item in self.outbox.items()))
 
     def take_back(self) -> tuple[str, str] | None:
         """Remove the oldest waiting entry and return its text and target."""

@@ -7,13 +7,15 @@ from dataclasses import replace
 
 import pytest
 from layout import problems
-from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QFont
+from PySide6.QtCore import QRect, Qt, QThreadPool
+from PySide6.QtGui import QFont, QImage
 
 from quicknotes.core import i18n
 from quicknotes.core.options import Options
+from quicknotes.ui.peek import Peek
 from quicknotes.ui.picker import NotePicker
 from quicknotes.ui.settings import Settings
+from quicknotes.ui.thumbnails import png
 from quicknotes.ui.window import NoteWindow
 
 SCREENS = [
@@ -87,6 +89,20 @@ def test_everything_fits(app, notes, screen, language):
         window.deleteLater()
 
     window = NoteWindow(Options(str(notes), default_note=LONG), notes)
+    image = QImage(80, 60, QImage.Format.Format_RGB32)
+    for _picture in range(6):
+        window.editor.add_line(f"![](pasted/{window.saver.pasted.add(png(image))})")
+    show(window, app, area)
+    found += [f"pictures {p}" for p in problems(window)]
+    window.hide()
+    peek = Peek(window, window.config, LONG)
+    show(peek, app, area)
+    QThreadPool.globalInstance().waitForDone(3000)
+    app.processEvents()
+    found += [f"peek {p}" for p in problems(peek)]
+    assert peek.view.height() >= 90
+    peek.reject()
+    window.editor.clear()
     picker = NotePicker(window, window.config, window.target)
     show(picker, app, area)
     found += [f"picker {p}" for p in problems(picker)]

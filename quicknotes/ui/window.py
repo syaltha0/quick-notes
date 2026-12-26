@@ -4,12 +4,13 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QCursor, QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QMessageBox, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QMessageBox, QWidget
 
 from ..core.cloud import CloudError, server_url
 from ..core.i18n import _, set_language
+from ..core.images import remove_link
 from ..core.log import log, reason
 from ..core.names import expand_name, note_name
 from ..core.notes import prepare_folder
@@ -20,20 +21,22 @@ from ..system.desktop import (
     NoteHotkeys,
     focus,
     pressed_key,
-    set_startup,
-    starts_at_login,
 )
 from . import motion
-from .capture_button import CaptureButton
-from .controls import announce, label, tool, watch_focus
+from .bars import Footer, Header
+from .controls import announce, watch_focus
 from .editor import Editor
 from .fonts import chosen
+from .markdown import Highlighter
 from .panel import Surface
+from .peek import Peek
 from .picker import NotePicker
-from .placement import place
+from .placement import note_size, place
 from .saving import Entry, Saver, explain
 from .settings import run_settings
-from .style import colors, dress_menu, icon, logo, palette, sheet
+from .storing import store_settings
+from .style import colors, dress_menu, palette, sheet
+from .thumbnails import Thumbnails, keep_pictures
 from .updater import Updater
 from .waiting import wants_entry_back
 
@@ -53,6 +56,7 @@ class NoteWindow(QWidget):
         self.updater = Updater(data, self.state)
         self.target = config.default_note
         self.running_scale = config.scale
+        self.known = ""
         self.quitting = False
         self.leaving = False
         # The user asked to send the waiting entries and wants to know why it failed.
@@ -82,24 +86,9 @@ class NoteWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.surface = Surface(self)
         content = self.surface.body
-        self.top = QHBoxLayout()
-        self.top.setSpacing(5)
-        self.mark = QLabel()
-        self.title = label("", "brand")
-        self.badge = label("Nextcloud", "badge")
-        self.status = label("", "secondary")
-        self.prefs = tool("", self.settings)
-        self.close_button = tool("", self.dismiss)
-        self.top.addWidget(self.mark)
-        self.top.addSpacing(5)
-        self.top.addWidget(self.title)
-        self.top.addSpacing(5)
-        self.top.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.top.addStretch()
-        self.top.addWidget(self.status)
-        self.top.addWidget(self.prefs)
-        self.top.addWidget(self.close_button)
-        content.addLayout(self.top)
+        self.header = Header(self.peek, self.settings, self.dismiss)
+        self.status = self.header.status
+        content.addLayout(self.header)
 
         self.editor = Editor()
         self.editor.setTabChangesFocus(True)
@@ -109,25 +98,20 @@ class NoteWindow(QWidget):
         self.editor.submit.connect(self.save)
         self.editor.zoom.connect(self.zoom)
         self.editor.claims_key = self.select_by_key
+        self.colored = Highlighter(self.editor.document(), colors(self.config))
         self.editor.dress = lambda menu: dress_menu(menu, colors(self.config))
+        self.editor.pictures.connect(self.add_pictures)
         content.addWidget(self.editor, 1)
+        self.thumbnails = Thumbnails()
+        self.thumbnails.removed.connect(self.remove_picture)
+        content.addWidget(self.thumbnails)
         rule = QFrame()
         rule.setObjectName("rule")
         rule.setFixedHeight(1)
         content.addWidget(rule)
 
-        self.footer = QHBoxLayout()
-        self.footer.setSpacing(10)
-        self.folder = CaptureButton()
-        self.folder.clicked.connect(self.pick_note)
-        self.help = label("", "secondary")
-        self.submit = CaptureButton(primary=True)
-        self.submit.clicked.connect(self.save)
-        self.footer.addWidget(self.folder)
-        self.footer.addStretch()
-        self.footer.addWidget(self.help)
-        self.footer.addSpacing(2)
-        self.footer.addWidget(self.submit)
+        self.footer = Footer(self.pick_note, self.save)
+        self.folder, self.submit = self.footer.folder, self.footer.submit
         content.addLayout(self.footer)
 
         for key, callback in [
@@ -136,6 +120,7 @@ class NoteWindow(QWidget):
             ("Ctrl+O", self.open_folder),
             ("Ctrl+K", self.pick_note),
             ("Ctrl+S", self.save),
+            ("Ctrl+P", self.peek),
             ("Ctrl+Q", self.quit),
             ("Ctrl+Shift+Z", self.undo_save),
             ("Ctrl++", lambda: self.zoom(1)),
@@ -145,7 +130,8 @@ class NoteWindow(QWidget):
             *((f"Ctrl+{i}", lambda slot=i: self.jump(slot)) for i in range(1, 10)),
         ]:
             QShortcut(QKeySequence(key), self, callback)
-        order = [self.editor, self.folder, self.submit, self.prefs, self.close_button]
+        top = self.header
+        order = [self.editor, self.folder, self.submit, top.peek, top.prefs, top.close_button]
         for first, second in zip(order, order[1:], strict=False):
             QWidget.setTabOrder(first, second)
         watch_focus(self)
@@ -166,16 +152,9 @@ class NoteWindow(QWidget):
     def retranslate(self):
         self.setWindowTitle("Quick Notes")
         self.setAccessibleName(_("Quick note"))
-        self.title.setText(_("Quick note"))
+        self.header.retranslate()
         self.editor.setAccessibleName(_("Note text"))
         self.editor.setPlaceholderText(_("What's on your mind?"))
-        self.submit.set_caption(_("Save"))
-        for control, name in (
-            (self.prefs, _("Settings (Ctrl+,)")),
-            (self.close_button, _("Hide (Esc)")),
-        ):
-            control.setToolTip(name)
-            control.setAccessibleName(name)
         self.restyle()
 
     def restyle(self):
@@ -194,20 +173,14 @@ class NoteWindow(QWidget):
         self.surface.set_look(c, self.config.corners)
         self.setPalette(palette(c))
         self.setStyleSheet(sheet(c))
-        self.prefs.setIcon(icon("settings", c.muted))
-        self.close_button.setIcon(icon("close", c.muted))
-        self.mark.setPixmap(logo(30, c).pixmap(QSize(30, 30)))
-        self.folder.configure(c, remote=self.config.remote)
-        self.submit.configure(c, ctrl=not self.config.enter)
+        self.header.dress(c)
+        self.footer.dress(c, self.config)
+        self.thumbnails.dress(c)
         self.editor.setPalette(palette(c))
         self.editor.setCursorWidth(2 if c.contrast else 1)
         self.editor.enter_saves = self.config.enter
         self.apply_font()
         key = "Enter" if self.config.enter else "Ctrl+Enter"
-        self.submit.setToolTip(_("Save and hide ({key})").format(key=key))
-        self.help.setText(
-            _("Shift+Enter  ·  New line") if self.config.enter else _("Enter  ·  New line")
-        )
         self.editor.setAccessibleDescription(
             _("{key} saves. Shift+Enter starts a new line. Esc hides the window.").format(key=key)
         )
@@ -222,6 +195,7 @@ class NoteWindow(QWidget):
         self.editor.setFont(font)
         # Qt draws the empty-state text using the viewport's own style font.
         self.editor.viewport().setFont(font)
+        self.colored.dress(colors(self.config), self.config.size)
 
     def zoom(self, step):
         low, high = RANGES["size"]
@@ -247,18 +221,20 @@ class NoteWindow(QWidget):
 
     def fit(self, area: QRect):
         """Size and place the window. It never leaves the visible part of the display."""
-        chrome = self.top.sizeHint().height() + self.footer.sizeHint().height() + 1
-        text = self.editor.fontMetrics().height() * self.config.lines + 6
-        self.surface.set_compact(
-            area.width() < self.config.width + 60 or area.height() < chrome + text + 130
-        )
-        margins = self.surface.body.contentsMargins()
-        chrome += margins.top() + margins.bottom() + 3 * self.surface.body.spacing()
-        size = QSize(self.config.width + self.surface.extra().width(), chrome + max(text, 48))
-        self.setFixedSize(size.boundedTo(area.size()))
+        self.setFixedSize(note_size(self, area))
         self.update_target()
         if not self.wayland:
             self.move(place(self.config.position, self.rect(), area, self.state.spot))
+
+    def grow(self):
+        """Follow the length of the text. The top edge stays where it is."""
+        area = self.screen().availableGeometry()
+        size = note_size(self, area)
+        if size == self.size() or not self.isVisible() or self.leaving:
+            return
+        self.setFixedSize(size)
+        if not self.wayland and self.geometry().bottom() > area.bottom():
+            self.move(self.x(), max(area.top(), area.bottom() + 1 - size.height()))
 
     def refit(self):
         if self.isVisible() and not self.leaving:
@@ -266,21 +242,11 @@ class NoteWindow(QWidget):
             self.fit(self.screen().availableGeometry())
 
     def arrange(self):
-        """Give up reminders first, then the title. Actions and status always stay whole."""
+        """Fit both bars to the width of the window."""
         margins = self.surface.body.contentsMargins()
         room = self.width() - margins.left() - margins.right()
-        self.submit.set_compact(room < 340 or not self.config.hints)
-        actions = self.submit.sizeHint().width() + self.folder.sizeHint().width()
-        self.help.setVisible(
-            self.config.hints and room >= actions + self.help.sizeHint().width() + 56
-        )
-        left = room - 30 - 2 * 34 - 62 - self.status.sizeHint().width()
-        title = self.title.sizeHint().width()
-        self.title.setVisible(left >= title)
-        self.mark.setVisible(left >= 0)
-        self.badge.setVisible(
-            self.config.remote and left >= title + self.badge.sizeHint().width() + 12
-        )
+        self.header.arrange(room, remote=self.config.remote)
+        self.footer.arrange(room, hints=self.config.hints)
 
     # Opening and closing
 
@@ -404,6 +370,7 @@ class NoteWindow(QWidget):
         except ValueError:
             self.target = self.config.default_note
         self.put_text(text)
+        self.show_pictures()
         self.status.setText(_("Draft"))
 
     def put_text(self, text):
@@ -411,11 +378,17 @@ class NoteWindow(QWidget):
         self.editor.moveCursor(self.editor.textCursor().MoveOperation.End)
 
     def changed(self):
+        text = self.editor.toPlainText()
+        if text == self.known:
+            return  # Only the colors changed.
+        self.known = text
         if self.status.text():
             self.status.clear()
             self.arrange()
         if self.config.drafts:
             self.draft_timer.start()
+        self.show_pictures()
+        self.grow()
 
     def write_draft(self) -> bool:
         self.draft_timer.stop()
@@ -433,12 +406,38 @@ class NoteWindow(QWidget):
             self.tell(_("Draft not saved"))
             return False
 
+    # Pictures
+
+    def add_pictures(self, data):
+        """Keep pasted or dropped pictures and point to them from the text."""
+        try:
+            names = keep_pictures(self.saver.pasted, data)
+        except (OSError, ValueError) as error:
+            log.warning("Picture not added: %s", reason(error))
+            self.tell(str(error) if isinstance(error, ValueError) else _("Picture not added"))
+            return
+        for name in names:
+            self.editor.add_line(f"![](pasted/{name})")
+
+    def show_pictures(self):
+        text = self.editor.toPlainText()
+        paths = self.saver.pasted.used(text) if "pasted/" in text else []
+        self.thumbnails.show_pictures(paths)
+
+    def remove_picture(self, name: str):
+        cursor = self.editor.textCursor()
+        cursor.select(cursor.SelectionType.Document)
+        # One step, so Ctrl+Z brings the picture back.
+        cursor.insertText(remove_link(self.editor.toPlainText(), name))
+        self.editor.setFocus()
+
     # Saving
 
     def lock(self, active: bool):
         self.submit.set_state("busy" if active else "")
         self.editor.setReadOnly(active)
-        for widget in (self.submit, self.folder, self.prefs, self.close_button):
+        top = self.header
+        for widget in (self.submit, self.folder, self.thumbnails, top.prefs, top.close_button):
             widget.setEnabled(not active)
 
     def save(self):
@@ -625,6 +624,14 @@ class NoteWindow(QWidget):
         dialog.deleteLater()
         self.editor.setFocus()
 
+    def peek(self):
+        if self.saver.locked or QApplication.activeModalWidget():
+            return
+        dialog = Peek(self, self.config, self.target)
+        dialog.exec()
+        dialog.deleteLater()
+        self.editor.setFocus()
+
     def make_default(self, target: str):
         self.store(replace(self.config, default_note=target))
 
@@ -642,27 +649,13 @@ class NoteWindow(QWidget):
     # Settings
 
     def apply_options(self, config: Options, login: bool):
-        """Store the settings. When that fails, the system changes are taken back."""
-        if not config.remote:
-            prepare_folder(Path(config.folder))
-        previous = self.hotkey.current
-        was_enabled = starts_at_login()
-        self.hotkey.bind(config.hotkey)
-        try:
-            if login != was_enabled:
-                set_startup(login)
-            save_options(self.data / "settings.json", config)
-        except OSError:
-            if previous:
-                self.hotkey.bind(previous)
-            else:
-                self.hotkey.unbind()
-            if login != was_enabled and starts_at_login() != was_enabled:
-                set_startup(was_enabled)
-            raise
+        """Store changed settings and use them at once."""
+        store_settings(self.data / "settings.json", self.hotkey, config, login)
         before = self.config
-        location = ("folder", "default_note", "remote", "server", "username")
-        if any(getattr(config, name) != getattr(before, name) for name in location):
+        location = ("folder", "remote", "server", "username")
+        moved = any(getattr(config, name) != getattr(before, name) for name in location)
+        # A note picked for this entry stays picked when only the default changes.
+        if moved or self.target == before.default_note:
             self.target = config.default_note
         self.config = config
         self.bind_note_keys()

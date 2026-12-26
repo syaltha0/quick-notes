@@ -4,6 +4,7 @@ This is a script, not a pytest module, because it needs a real account:
 QN_SERVER, QN_USER and QN_PASSWORD.
 """
 
+import base64
 import os
 import tempfile
 from dataclasses import replace
@@ -12,9 +13,13 @@ from unittest.mock import patch
 
 from quicknotes.core import cloud
 from quicknotes.core.cloud import CloudError, Nextcloud, Offline
+from quicknotes.core.images import Pasted
 from quicknotes.core.options import Options
 from quicknotes.core.outbox import Outbox
 
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
 PASSWORD = os.environ["QN_PASSWORD"]
 CONFIG = Options(
     "",
@@ -82,6 +87,26 @@ def main() -> None:
 
     away = replace(CONFIG, server="https://localhost:9")
     assert isinstance(refused(lambda: Nextcloud(away, "x").notes()), Offline)
+
+    with tempfile.TemporaryDirectory() as folder:
+        pasted = Pasted(Path(folder) / "pasted")
+        picture = pasted.add(PNG)
+        api.append("Günlük/Görselli.md", f"önce\n![](pasted/{picture})", pasted=pasted)
+        text = content(api, "Günlük/Görselli.md")
+        address = text.split("](")[1].split(")")[0]
+        assert text == f"önce\n![]({address})\n" and address.endswith(picture), text
+        print("picture:", address)
+        # The same entry again, as after a lost reply.
+        api.append(
+            "Günlük/Görselli.md",
+            f"önce\n![](pasted/{picture})",
+            pasted=pasted,
+            skip_existing=True,
+        )
+        assert content(api, "Günlük/Görselli.md") == text
+        api.append("Günlük/Görselli.md", f"![](pasted/{picture})", pasted=pasted)
+        assert content(api, "Günlük/Görselli.md").count("![](") == 2
+        print("picture in an existing note: ok")
 
     with tempfile.TemporaryDirectory() as folder:
         outbox = Outbox(Path(folder) / "outbox.json")

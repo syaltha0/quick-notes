@@ -5,12 +5,14 @@ from pathlib import Path
 
 from .cloud import CloudError, Nextcloud, Offline
 from .files import atomic_write, read_json
+from .images import Pasted
 from .options import Options
 
 
 class Outbox:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, pasted: Pasted | None = None):
         self.path = path
+        self.pasted = pasted
 
     def items(self) -> list[dict]:
         keys = ("server", "username", "target", "text")
@@ -59,7 +61,12 @@ class Outbox:
             items[index] = item | {"tried": True}
             self.write(items)
             try:
-                api.append(item["target"], item["text"], skip_existing=bool(item.get("tried")))
+                api.append(
+                    item["target"],
+                    item["text"],
+                    skip_existing=bool(item.get("tried")),
+                    pasted=self.pasted,
+                )
             except CloudError as error:
                 if isinstance(error, Offline) or error.rejected:
                     # Nothing was written, so the earlier state is still accurate.

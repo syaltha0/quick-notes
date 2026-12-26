@@ -249,6 +249,7 @@ def run(
         # Settings opens its own event loop. Inside the main one, quitting ends both.
         QTimer.singleShot(0, lambda: resident.execute(command))
     QTimer.singleShot(30_000, lambda: clean(data))
+    QTimer.singleShot(40_000, window.saver.clean_pictures)
     code = app.exec()
     log.info("Stopped (%s)", code)
     window.write_draft()

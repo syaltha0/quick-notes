@@ -1,5 +1,7 @@
 """Blocking work that runs away from the interface thread."""
 
+from collections.abc import Callable
+
 from PySide6.QtCore import (
     QObject,
     QThread,
@@ -25,6 +27,27 @@ class Job(QThread):
             self.result = self.work()
         except Exception as error:
             self.error = error
+
+
+class Question(QObject):
+    """Work whose answer may come too late. Its window can close without waiting for it."""
+
+    answered = Signal(object, object)
+
+    def __init__(self, work: Callable):
+        super().__init__()
+        self.work = work
+
+    def ask(self) -> None:
+        QThreadPool.globalInstance().start(self.run)
+
+    def run(self) -> None:
+        try:
+            result = self.work()
+        except Exception as error:
+            self.answered.emit(None, error)
+        else:
+            self.answered.emit(result, None)
 
 
 class FetchNotes(QObject):

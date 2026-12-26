@@ -20,6 +20,9 @@ The app is now called Quick Notes.
 - Animations for windows, choices, switches and theme changes. One setting turns them off.
 - Keys for single notes: Alt and a letter select a note, and Ctrl+Alt with that letter opens the window on it. Assign them in the picker or in Settings.
 - `--note` opens the window on a certain note.
+- Paste or drop pictures. They are stored next to the note, or with it on Nextcloud, and shown as small views until you save.
+- Ctrl+P shows the end of the note that gets the entry.
+- Quiet Markdown colors, and a window that grows with the text.
 - Update checks once a day, with a notification and one-click installation. Downloads are verified first.
 - An About page with links to the source code, the license and the issue forms.
 - A local log without note text, and a problem report you can copy from Settings.

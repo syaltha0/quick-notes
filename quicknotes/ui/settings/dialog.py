@@ -315,7 +315,15 @@ class Settings(Panel):
             QMessageBox.StandardButton.Cancel,
         )
         if answer == QMessageBox.StandardButton.RestoreDefaults:
-            kept = ("folder", "default_note", "remote", "server", "username", "language")
+            kept = (
+                "folder",
+                "default_note",
+                "note_keys",
+                "remote",
+                "server",
+                "username",
+                "language",
+            )
             config = replace(
                 default_options(), **{name: getattr(self.config, name) for name in kept}
             )

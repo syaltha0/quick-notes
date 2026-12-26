@@ -4,12 +4,15 @@ import base64
 import hashlib
 import http.client
 import json
+import secrets
 import ssl
 import subprocess
 import sys
+from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from .i18n import N_, _
+from .images import TYPES, Pasted, contains, relink
 from .log import log
 from .names import note_name
 from .notes import Receipt, join_entry, trim_blank_edges
@@ -21,8 +24,9 @@ MAX_RESPONSE = 16 * 1024 * 1024
 class CloudError(Exception):
     """Messages are safe to display. Never include raw HTTP errors or response bodies."""
 
-    def __init__(self, message: str, *, rejected: bool = False):
+    def __init__(self, message: str, *, rejected: bool = False, status: int = 0):
         super().__init__(message)
+        self.status = status
         # True when the write certainly did not happen.
         self.rejected = rejected
 
@@ -116,7 +120,7 @@ class Nextcloud:
         self.prefix = quote(self.url.path, safe="/%") + "/index.php/apps/notes/api/v1/notes"
 
     def request(self, method: str, suffix: str, body=None, etag=None):
-        headers = {"Authorization": self.auth, "Accept": "application/json"}
+        headers = {}
         payload = None
         if body is not None:
             payload = json.dumps(body, ensure_ascii=False).encode()
@@ -124,10 +128,14 @@ class Nextcloud:
         if etag:
             # HTTP entity tags are quoted. Without the quotes, Notes answers 412 every time.
             headers["If-Match"] = f'"{etag}"'
+        return self.call(method, self.prefix + suffix, payload, headers)
+
+    def call(self, method: str, path: str, payload: bytes | None, headers: dict, timeout=12):
+        headers = {"Authorization": self.auth, "Accept": "application/json"} | headers
         # Redirects are never followed, so the login stays with the server the user typed.
-        connection = http.client.HTTPSConnection(self.url.netloc, timeout=12)
+        connection = http.client.HTTPSConnection(self.url.netloc, timeout=timeout)
         try:
-            connection.request(method, self.prefix + suffix, payload, headers)
+            connection.request(method, path, payload, headers)
             response = connection.getresponse()
             log.info("Nextcloud %s: HTTP %s", method, response.status)
             if response.status not in (200, 201):
@@ -137,7 +145,9 @@ class Nextcloud:
                     else _("Nextcloud refused the request (HTTP {status}).")
                 )
                 raise CloudError(
-                    message.format(status=response.status), rejected=300 <= response.status < 500
+                    message.format(status=response.status),
+                    rejected=300 <= response.status < 500,
+                    status=response.status,
                 )
             data = response.read(MAX_RESPONSE + 1)
             if len(data) > MAX_RESPONSE:
@@ -216,31 +226,78 @@ class Nextcloud:
             )
         return result["id"]
 
-    def append(self, name: str, text: str, *, skip_existing: bool = False) -> Receipt:
-        if not text.strip():
-            raise CloudError(_("An empty note cannot be saved."), rejected=True)
-        name = note_name(name, remote=True)
+    def find(self, name: str) -> int | None:
+        """The id of a note, or nothing when it does not exist yet."""
         note_id = self.notes().get(name)
         if note_id == -1:
             raise CloudError(
                 _("Two notes share this name in the same folder. Rename one of them."),
                 rejected=True,
             )
+        return note_id
+
+    def create(self, name: str, content: str) -> int:
+        category, _sep, title = name.removesuffix(".md").rpartition("/")
+        result = self.request(
+            "POST", "", {"category": category, "title": title, "content": content}
+        )
+        return self.confirm(result, content, None)
+
+    def upload(self, note_id: int, picture: Path) -> str:
+        """Store a picture with the note and return the address for its link."""
+        boundary = secrets.token_hex(16)
+        kind = TYPES.get(picture.suffix, "application/octet-stream")
+        head = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{picture.name}"\r\n'
+            f"Content-Type: {kind}\r\n\r\n"
+        )
+        payload = head.encode() + picture.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+        path = f"{self.prefix.removesuffix('/notes')}/attachment/{note_id}"
+        headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+        try:
+            result = self.call("POST", path, payload, headers, timeout=60)
+        except CloudError as error:
+            if error.status in (400, 404, 405):
+                raise CloudError(
+                    _("Pictures need Nextcloud Notes 4.12.3 or newer on the server."),
+                    rejected=True,
+                ) from None
+            raise
+        name = result.get("filename") if isinstance(result, dict) else None
+        if not isinstance(name, str) or not name:
+            raise CloudError(_("The server did not accept the picture."), rejected=True)
+        return quote(name, safe="/")
+
+    def append(
+        self, name: str, text: str, *, skip_existing: bool = False, pasted: Pasted | None = None
+    ) -> Receipt:
+        if not text.strip():
+            raise CloudError(_("An empty note cannot be saved."), rejected=True)
+        name = note_name(name, remote=True)
+        note_id = self.find(name)
+        pictures = pasted.used(text) if pasted else []
+        created = note_id is None
         if note_id is None:
-            category, _sep, title = name.removesuffix(".md").rpartition("/")
-            content = join_entry("", text)
-            result = self.request(
-                "POST", "", {"category": category, "title": title, "content": content}
-            )
-            return Receipt(name, None, content, self.config, self.confirm(result, content, None))
+            # Pictures can only be stored with a note that exists.
+            content = "" if pictures else join_entry("", text)
+            note_id = self.create(name, content)
+            if not pictures:
+                return Receipt(name, None, content, self.config, note_id)
         note = self.read(note_id, name)
         before = note["content"]
-        if skip_existing and trim_blank_edges(text) in before.replace("\r\n", "\n"):
+        if skip_existing and contains(before.replace("\r\n", "\n"), trim_blank_edges(text)):
             return Receipt(name, before, before, self.config, note_id)
+        links = {picture.name: self.upload(note_id, picture) for picture in pictures}
+        if links:
+            text = relink(text, links.get)
+            # Storing a picture may count as a change of the note.
+            note = self.read(note_id, name)
+            before = note["content"]
         content = join_entry(before, text, gap=self.config.gap, insert=self.config.insert)
         result = self.request("PUT", f"/{note_id}", {"content": content}, note["etag"])
         self.confirm(result, content, note_id)
-        return Receipt(name, before, content, self.config, note_id)
+        return Receipt(name, None if created else before, content, self.config, note_id)
 
     def undo(self, receipt: Receipt) -> None:
         assert receipt.note_id is not None

@@ -1,7 +1,32 @@
-"""Where the note window opens."""
+"""Where the note window opens, and how big."""
 
-from PySide6.QtCore import QPoint, QRect
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QPoint, QRect, QSize
 from PySide6.QtGui import QCursor
+
+if TYPE_CHECKING:
+    from .window import NoteWindow
+
+# How many lines the window may grow beyond the chosen height before it scrolls.
+GROWTH = 8
+
+
+def note_size(window: "NoteWindow", area: QRect) -> QSize:
+    """The chosen width, and room for the text up to a limit and to the display."""
+    config, surface = window.config, window.surface
+    line = window.editor.fontMetrics().height()
+    bars = window.header.sizeHint().height() + window.footer.sizeHint().height() + 1
+    least = line * config.lines + 6
+    surface.set_compact(area.width() < config.width + 60 or area.height() < bars + least + 130)
+    margins, gap = surface.body.contentsMargins(), surface.body.spacing()
+    bars += margins.top() + margins.bottom() + 3 * gap
+    if window.thumbnails.shown:
+        bars += window.thumbnails.height() + gap
+    # A plain text document measures its height in lines, wrapped ones included.
+    rows = min(round(window.editor.document().size().height()), config.lines + GROWTH)
+    size = QSize(config.width + surface.extra().width(), bars + max(line * rows + 6, least, 48))
+    return size.boundedTo(area.size())
 
 
 def place(

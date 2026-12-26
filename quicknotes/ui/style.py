@@ -181,6 +181,10 @@ PATHS = {
     "list": "M8 6h12M8 12h12M8 18h12M4 6v.01M4 12v.01M4 18v.01",
     "bug": "M8 9a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0ZM12 10v8M4 8l4 2M20 8l-4 2M3 14h5M16 14h5M5 20l4-3M19 20l-4-3M9 3l1.500 2M15 3l-1.500 2",
     "gift": "M4 11h16v9H4ZM3 7h18v4H3ZM12 7v13M12 7c-5 0-5-5-2-4 1.500.5 2 4 2 4Zm0 0c5 0 5-5 2-4-1.500.5-2 4-2 4Z",
+    "eye": "M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12Z"
+    "M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+    "image": "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"
+    "M3 16l5-5 4 4 3-3 6 5M16 8.500v.01",
     "undo": "M4 9h10a5 5 0 0 1 0 10H9M8 5L4 9l4 4",
 }
 
@@ -383,6 +387,8 @@ def sheet(c: Colors) -> str:
         padding: 6px; outline: 0; }}
     QPlainTextEdit {{ background: transparent; color: {c.ink}; placeholder-text-color: {c.muted};
         border: 0; padding: 0; }}
+    QPlainTextEdit#peek {{ background: {group}; border: 1px solid {edge}; border-radius: 14px;
+        padding: 10px 6px 10px 12px; }}
     QToolTip {{ background: {c.paper}; color: {c.ink}; border: 1px solid {c.line}; padding: 4px; }}
     """ + menu_sheet(c)
 

@@ -7,12 +7,16 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeyEvent, QTextCursor
 from PySide6.QtWidgets import QMenu, QPlainTextEdit
 
+from .thumbnails import has_pictures
+
 LIST_LINE = re.compile(r"(\s*)(?:([-*+])( \[[ xX]\])?|(\d{1,8})([.)])) (.*)")
 
 
 class Editor(QPlainTextEdit):
     submit = Signal()
     zoom = Signal(int)
+    # Clipboard or drag data that holds pictures instead of text.
+    pictures = Signal(object)
     enter_saves = True
 
     def __init__(self):
@@ -125,7 +129,20 @@ class Editor(QPlainTextEdit):
             cursor.insertText("- [ ] ")
         cursor.endEditBlock()
 
+    def canInsertFromMimeData(self, source):
+        return has_pictures(source) or super().canInsertFromMimeData(source)
+
+    def add_line(self, text: str):
+        """Insert something on a line of its own."""
+        cursor = self.textCursor()
+        cursor.insertText(("\n" if cursor.positionInBlock() else "") + text + "\n")
+        self.setTextCursor(cursor)
+        self.ensureCursorVisible()
+
     def insertFromMimeData(self, source):
+        if has_pictures(source):
+            self.pictures.emit(source)
+            return
         # Clipboard text from web pages often carries characters that look like spaces.
         if source.hasText():
             text = source.text().replace(" ", " ").replace("​", "")

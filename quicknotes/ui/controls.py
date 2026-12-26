@@ -58,6 +58,25 @@ class Paragraph(QLabel):
         self.reserve()
 
 
+class Heading(QLabel):
+    """A title of any length. What does not fit is left out in the middle."""
+
+    def __init__(self, text: str):
+        super().__init__(text)
+        self.full = text
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setObjectName("heading")
+        self.setAccessibleName(text)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        shown = self.fontMetrics().elidedText(self.full, Qt.TextElideMode.ElideMiddle, self.width())
+        if shown != self.text():
+            self.setText(shown)
+            self.setToolTip(self.full if shown != self.full else "")
+
+
 def label(text, role="", wrap=False):
     widget = Paragraph(text) if wrap else QLabel(text)
     widget.setTextFormat(Qt.TextFormat.PlainText)

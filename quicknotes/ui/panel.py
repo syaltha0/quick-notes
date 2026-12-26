@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from ..core.i18n import _
 from . import motion
-from .controls import label, tool, watch_focus
+from .controls import Heading, label, tool, watch_focus
 from .style import colors, icon, indicators, palette, sheet
 
 
@@ -46,6 +46,9 @@ class Surface(QFrame):
         self.set_compact(False)
 
     def set_compact(self, compact: bool):
+        if compact == getattr(self, "compact", None):
+            return
+        self.compact = compact
         self.shadow = (4, 4, 4, 6) if compact else (18, 14, 18, 22)
         inner = (14, 10, 14, 10) if compact else (22, 18, 22, 18)
         self.body.setContentsMargins(*(a + b for a, b in zip(self.shadow, inner, strict=True)))
@@ -113,8 +116,7 @@ class Panel(QDialog):
         header = self.header = QHBoxLayout()
         header.setSpacing(10)
         header.addWidget(self.mark)
-        header.addWidget(label(title, "heading"))
-        header.addStretch()
+        header.addWidget(Heading(title), 1)
         self.close_button = tool(_("Close (Esc)"), self.reject)
         header.addWidget(self.close_button)
         self.root.addLayout(header)
