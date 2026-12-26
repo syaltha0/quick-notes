@@ -23,6 +23,17 @@ def test_no_empty_notes(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
+def test_nextcloud_folder_detection(tmp_path, monkeypatch):
+    from quicknote.storage import default_folder
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert default_folder() == tmp_path / "Quick Notes"
+    (tmp_path / "Nextcloud" / "Notes").mkdir(parents=True)
+    assert default_folder() == tmp_path / "Nextcloud" / "Notes"
+    (tmp_path / "Nextcloud" / "Notlar").mkdir()
+    assert default_folder() == tmp_path / "Nextcloud" / "Notlar"
+
+
 def test_missing_sync_root(tmp_path):
     with pytest.raises(FileNotFoundError):
         save_note(Options(str(tmp_path / "missing" / "notes")), "not")

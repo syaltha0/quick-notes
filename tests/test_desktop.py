@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from install_linux import install
 from main import listen
 from quicknote.desktop import WINDOWS, key_codes
 from quicknote.settings import NotePicker, Settings
@@ -133,6 +134,33 @@ def test_pick_once_or_persist(window):
     QTimer.singleShot(0, lambda: choose(True))
     window.pick_note()
     assert load_options(window.data / "settings.json").default_note == chosen.name
+
+
+def test_picker_keyboard_and_empty_result(window):
+    folder = window.data / "notes"
+    folder.mkdir()
+    (folder / "Kitaplar.md").touch()
+    picker = NotePicker(window, window.config, window.target)
+    picker.show()
+    QTest.keyClick(picker.search, Qt.Key.Key_Down)
+    assert picker.selected() == "Kitaplar.md"
+    picker.search.setText("yok")
+    assert not picker.choose.isEnabled() and picker.notes.currentRow() == -1
+    picker.search.setText("kitap")
+    assert picker.choose.isEnabled() and picker.selected() == "Kitaplar.md"
+    picker.reject()
+
+
+def test_linux_installer(app, tmp_path):
+    data = tmp_path / "xdg data"
+    path = install(data, "/usr/bin/python3")
+    content = path.read_text(encoding="utf-8")
+    assert 'Exec="/usr/bin/python3" "' in content
+    assert "X-KDE-Shortcuts=Ctrl+Alt+N" in content
+    assert (data / "quick-note/main.py").exists()
+    assert (data / "quick-note/quicknote/window.py").exists()
+    assert (data / "quick-note/quick-note.png").read_bytes().startswith(b"\x89PNG")
+    assert install(data, "/usr/bin/python3") == path
 
 
 def test_hotkey_codes():
