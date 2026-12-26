@@ -1,6 +1,6 @@
 [project]
 name = "quick-note"
-version = "0.2.0"
+version = "0.3.0"
 requires-python = ">=3.11"
 dependencies = [
     "pyside6-essentials>=6.9,<7",

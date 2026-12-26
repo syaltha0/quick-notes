@@ -21,6 +21,12 @@ class Colors:
     button_ink: str
     dark: bool = False
 
+    @property
+    def warning(self) -> str:
+        if self.paper == "#000000":
+            return self.accent
+        return "#ffb0a4" if self.dark else "#a13227"
+
 
 THEMES = {
     "Defne": Colors("#fffef9", "#1b322b", "#53675f", "#dce4db", "#ebf2e9", "#23694f", "#ffffff"),
@@ -148,6 +154,13 @@ def sheet(c: Colors) -> str:
     QPushButton#segment:checked {{ background: {c.paper}; border: 1px solid {c.line}; color: {c.accent}; font-weight: 600; }}
     QPushButton#segment:focus {{ border-color: {c.accent}; }}
     QPushButton#segment:hover {{ color: {c.accent}; }}
+    QFrame#destinations {{ border: 0; background: transparent; }}
+    QPushButton#destination {{ background: {c.paper}; color: {c.ink}; padding: 10px 3px;
+        border: 1px solid {c.line}; border-radius: 10px; font-weight: 500; }}
+    QPushButton#destination:hover {{ border-color: {c.muted}; }}
+    QPushButton#destination:checked {{ color: {c.accent}; background: {c.soft};
+        border: 1px solid {c.accent}; font-weight: 600; }}
+    QPushButton#destination:focus {{ border: 2px solid {c.accent}; padding: 9px 2px; }}
     QLabel#heading {{ font-weight: 600; font-size: 20px; }}
     QLabel#field {{ font-weight: 600; color: {c.accent}; }}
     QLabel#keycap, QLabel#badge {{ color: {c.accent}; font-weight: 600; font-size: 12px; background: {c.soft}; padding: 4px 9px; border-radius: 6px; }}

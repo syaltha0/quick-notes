@@ -1,7 +1,7 @@
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt, Slot
+from PySide6.QtCore import QEvent, QSize, Qt, Slot
 from PySide6.QtGui import QFont, QKeySequence
 from PySide6.QtWidgets import (
     QComboBox,
@@ -202,12 +202,29 @@ class Settings(Panel):
 
         notes = self.page()
         self.mode = Segments(["Yerel klasör", "Nextcloud API"], int(config.remote))
+        self.mode.setObjectName("destinations")
+        row = self.mode.layout()
+        assert row is not None
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        for control in self.mode.group.buttons():
+            control.setObjectName("destination")
+            control.setIconSize(QSize(19, 19))
+            # Qt fixes the icon gap at 4px, so the visible text carries the extra space.
+            control.setAccessibleName(control.text())
+            control.setText(f" {control.text()}")
         notes.addRow(self.mode)
         self.local = QWidget()
         local = QVBoxLayout(self.local)
         local.setContentsMargins(0, 0, 0, 0)
         local.setSpacing(9)
-        local.addWidget(label("Not klasörü", "field"))
+        local.addSpacing(5)
+        location = QHBoxLayout()
+        location.addWidget(label("Not klasörü", "field"))
+        location.addStretch()
+        self.file_count = label("", "secondary")
+        location.addWidget(self.file_count)
+        local.addLayout(location)
         self.path = QLineEdit(config.folder)
         self.path.setAccessibleName("Not klasörü")
         self.path.setToolTip(config.folder)
@@ -216,7 +233,7 @@ class Settings(Panel):
         row.addWidget(button("Göz at…", self.browse))
         local.addLayout(row)
         local.addWidget(
-            hint("Eşitleme için bilgisayarındaki Nextcloud veya başka bir bulut klasörünü seç.")
+            hint("Eşitlemek için Nextcloud veya başka bir bulut uygulamasının klasörünü seç.")
         )
         notes.addRow(self.local)
 
@@ -253,9 +270,14 @@ class Settings(Panel):
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         self.default_note.setEditText(config.default_note)
-        notes.addRow("Varsayılan not", self.default_note)
+        default_label = label("Varsayılan not", "field")
+        default_label.setBuddy(self.default_note)
+        default_label.setContentsMargins(0, 8, 0, 0)
+        self.default_note.setAccessibleName("Varsayılan not")
+        notes.addRow(default_label)
+        notes.addRow(self.default_note)
         notes.addRow(
-            hint("Bir not seç veya yeni bir ad yaz. Her kayıt sonuna bir boş satırla eklenir.")
+            hint("Bir not seç veya yeni bir ad yaz. Kayıtlar arasında bir boş satır bırakılır.")
         )
         self.mode.changed.connect(self.change_mode)
         self.path.editingFinished.connect(self.reload_notes)
@@ -307,7 +329,9 @@ class Settings(Panel):
                 hint("Masaüstünün kısayol ayarlarında Quick Note başlatıcısına tuş ata.")
             )
         self.enter = Segments(["Enter", "Ctrl+Enter"], int(not config.enter))
-        keyboard.addRow("Kaydet ve gizle", self.enter)
+        enter_label = label("Kaydet ve gizle")
+        enter_label.setMinimumHeight(self.enter.sizeHint().height())
+        keyboard.addRow(enter_label, self.enter)
         for name, key in [
             ("Yeni satır", "Shift+Enter"),
             ("Gizle", "Esc"),
@@ -329,7 +353,9 @@ class Settings(Panel):
         general.addRow(label("Başlangıç ve pencere", "field"))
         general.addRow(self.login)
         general.addRow(self.on_top)
-        general.addRow(label("Gizlilik", "field"))
+        privacy = label("Gizlilik", "field")
+        privacy.setContentsMargins(0, 14, 0, 0)
+        general.addRow(privacy)
         general.addRow(self.drafts)
         general.addRow(
             hint(
@@ -374,6 +400,9 @@ class Settings(Panel):
 
     def change_mode(self):
         remote = bool(self.mode.currentIndex())
+        if hasattr(self, "error"):
+            self.error.clear()
+        self.connection.clear()
         self.local.setVisible(not remote)
         self.cloud.setVisible(remote)
         self.reload_notes()
@@ -386,6 +415,7 @@ class Settings(Panel):
         folder = Path(self.path.text().strip())
         self.path.setToolTip(str(folder))
         names = note_names(folder) if not self.mode.currentIndex() and folder.is_absolute() else []
+        self.file_count.setText(f"{len(names)} not" if names else "")
         self.fill_names(names)
 
     def fill_names(self, names):
@@ -431,6 +461,9 @@ class Settings(Panel):
             self.config, theme=self.theme.currentText(), accent=self.accent.currentText()
         )
         c = self.recolor(config)
+        self.mode.group.button(0).setIcon(icon("folder", c.accent))
+        self.mode.group.button(1).setIcon(icon("cloud", c.accent))
+        self.error.setStyleSheet(f"color: {c.warning};")
         self.accent.setEnabled(config.theme != "Yüksek kontrast")
         self.accent.setVisible(self.accent.isEnabled())
         self.preview.setFont(QFont(self.family.currentFont().family(), self.size_box.value()))
@@ -443,6 +476,15 @@ class Settings(Panel):
 
     def probe(self):
         self.connect_cloud(False)
+
+    def connection_status(self, text, *, error=False):
+        c = self.last_colors
+        self.connection.setStyleSheet(f"color: {c.warning if error else c.accent};")
+        self.connection.setText(text)
+        if error:
+            page = self.pages.widget(0)
+            if isinstance(page, QScrollArea):
+                page.ensureWidgetVisible(self.connection)
 
     def reject(self):
         if self.fetch and self.fetch.remember:
@@ -457,10 +499,10 @@ class Settings(Panel):
             if not config.username:
                 raise CloudError("Kullanıcı adını gir.")
         except (ValueError, CloudError, RuntimeError) as error:
-            self.connection.setText(str(error))
+            self.connection_status(str(error), error=True)
             return
         self.error.clear()
-        self.connection.setText("Bağlanıyor…")
+        self.connection_status("Bağlanıyor…")
         self.pages.setEnabled(False)
         self.save.setEnabled(False)
         self.fetch = FetchNotes(config, self.password.text(), remember)
@@ -475,9 +517,9 @@ class Settings(Panel):
         self.save.setEnabled(True)
         if error:
             self.tabs.setCurrentIndex(0)
-            self.connection.setText(error)
+            self.connection_status(error, error=True)
             return
-        self.connection.setText(f"Bağlandı · {len(names)} not")
+        self.connection_status(f"Bağlandı · {len(names)} not")
         self.fill_names(names)
         if job and job.remember:
             self.commit(job.config)

@@ -118,25 +118,25 @@ class Switch(QCheckBox):
         panel = self.window()
         assert isinstance(panel, Panel)
         c = panel.last_colors
-        track = QRectF(self.width() - 44, (self.height() - 21) / 2, 38, 21)
+        track = QRectF(self.width() - 45, (self.height() - 22) // 2, 40, 22)
         if not self.isEnabled():
             p.setOpacity(0.6)
         p.setPen(QColor(c.ink))
         p.drawText(
-            self.rect().adjusted(2, 0, -56, 0),
+            self.rect().adjusted(0, 0, -58, 0),
             Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap,
             self.text(),
         )
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(c.accent if self.isChecked() else c.muted))
-        p.drawRoundedRect(track, 10.5, 10.5)
+        p.drawRoundedRect(track, 11, 11)
         p.setBrush(QColor(c.button_ink if self.isChecked() else c.paper))
-        thumb_x = track.x() + (20 if self.isChecked() else 3)
-        p.drawEllipse(QRectF(thumb_x, track.y() + 3, 15, 15))
+        thumb_x = track.x() + (21 if self.isChecked() else 3)
+        p.drawEllipse(QRectF(thumb_x, track.y() + 3, 16, 16))
         if self.hasFocus() and self.keyboard_focus:
             p.setPen(QPen(QColor(c.accent), 1.6))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(track.adjusted(-3, -3, 3, 3), 13.5, 13.5)
+            p.drawRoundedRect(track.adjusted(-3, -3, 3, 3), 14, 14)
         p.end()
 
 
