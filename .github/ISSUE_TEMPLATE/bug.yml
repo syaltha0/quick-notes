@@ -49,5 +49,5 @@ body:
       label: Problem report
       description: |
         Open Settings, General, Copy problem report, then paste it here. It leaves out your notes, but look it over before you post it.
-        If the app does not start, attach `quick-notes.log` from `%LOCALAPPDATA%\\Quick Notes` or `~/.local/share/Quick Notes`.
+        If the app does not start, attach `quick-notes.log` from `%LOCALAPPDATA%\Quick Notes` or `~/.local/share/Quick Notes`.
       render: text

@@ -1,13 +1,10 @@
-# Sırlar
+# Secrets
 .env
 .env.*
-.env-*
-.env_*
 *.pem
 *.key
 
-
-# Üretilen dosyalar
+# Generated files
 __pycache__/
 *.py[cod]
 .venv/
@@ -16,16 +13,14 @@ __pycache__/
 build/
 dist/
 *.spec
-node_modules/
 *.log
 
-# İşletim sistemi
+# Operating system
 .DS_Store
 Thumbs.db
 desktop.ini
 
-
-# Yerel çalışma dosyaları ve ajan talimatları
+# Local working files
 AGENTS.md
 CLAUDE.md
 .claude/
