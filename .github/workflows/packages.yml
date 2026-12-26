@@ -163,5 +163,5 @@ jobs:
           name: packages-linux
           path: packages
       - run: >
-          docker run --rm -v "$PWD:/work:ro" archlinux:latest
+          docker run --rm --privileged -v "$PWD:/work:ro" archlinux:latest
           sh /work/tests/live/kde_shortcut.sh /work/packages
