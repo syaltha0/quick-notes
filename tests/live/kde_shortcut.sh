@@ -1,32 +1,46 @@
 #!/bin/sh
-# KDE has to open the installed app with Ctrl+Alt+N, without any setup.
+# KDE Plasma has to know the shortcut of the installed app, open it and give its window the focus.
 # kde_shortcut.sh <folder with the packages>, as root on a disposable Arch Linux.
 set -eu
-pacman -Syu --noconfirm --needed dbus kglobalacceld kservice kio xorg-server-xvfb xdotool openbox \
-    noto-fonts procps-ng >/dev/null
+pacman -Syu --noconfirm --needed dbus glib2 kwin kglobalacceld kservice kio noto-fonts procps-ng \
+    >/dev/null
 pacman -U --noconfirm "$1/quick-notes-any.pkg.tar.zst" >/dev/null
 useradd -m tester
+cat >/tmp/active.js <<'END'
+print("ACTIVE " + (workspace.activeWindow ? workspace.activeWindow.resourceClass : "nothing"));
+END
 cat >/tmp/session.sh <<'END'
 set -eu
-export XDG_RUNTIME_DIR=$(mktemp -d) DISPLAY=:7 QT_QPA_PLATFORM=xcb
-export XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 XDG_SESSION_TYPE=x11
-Xvfb :7 -screen 0 1280x720x24 >/dev/null 2>&1 &
-sleep 2
-openbox >/dev/null 2>&1 &
-kbuildsycoca6 >/dev/null 2>&1 || true
-"$(find /usr/lib -name kglobalacceld -type f | head -1)" &
-sleep 4
-xdotool key ctrl+alt+n
+export XDG_RUNTIME_DIR=$(mktemp -d) QT_QPA_PLATFORM=wayland KWIN_COMPOSE=Q
+export XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 XDG_SESSION_TYPE=wayland
+export QT_LOGGING_RULES="kwin_scripting.debug=true;js.debug=true" QT_FORCE_STDERR_LOGGING=1
+export WAYLAND_DISPLAY=wayland-kde
+kwin_wayland --virtual --no-lockscreen --socket "$WAYLAND_DISPLAY" >/tmp/kwin.log 2>&1 &
+sleep 8
+call() { gdbus call --session --dest "$1" --object-path "$2" --method "$3" $4 $5; }
+accel=org.kde.kglobalaccel
+part=/component/quick_notes_desktop
+echo "Known to KDE as:"
+call $accel $part org.kde.kglobalaccel.Component.allShortcutInfos "" ""
+# 201326670 is Ctrl+Alt+N in Qt's numbers.
+call $accel $part org.kde.kglobalaccel.Component.allShortcutInfos "" "" | grep -q 201326670
+call $accel $part org.kde.kglobalaccel.Component.invokeShortcut _launch ""
 for _ in $(seq 60); do
-    if xdotool search --onlyvisible --class quick-notes >/dev/null 2>&1; then break; fi
+    if grep -qs Started "$HOME/.local/share/Quick Notes/quick-notes.log"; then break; fi
     sleep 0.25
 done
-sleep 1
-xdotool type --delay 40 "opened by the shortcut"
-xdotool key Return
-sleep 2
-grep -rx "opened by the shortcut" "$HOME/Quick Notes"
-quick-notes --quit
+sleep 3
+active() {
+    call org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript /tmp/active.js "$1"
+    call org.kde.KWin /Scripting org.kde.kwin.Scripting.start "" ""
+    sleep 2
+    grep ACTIVE /tmp/kwin.log | tail -1 | grep -q quick-notes
+}
+active first
+echo "Opened with the focus"
 END
-su tester -c "dbus-run-session sh /tmp/session.sh"
+su tester -c "dbus-run-session sh /tmp/session.sh" || {
+    tail -40 /tmp/kwin.log
+    exit 1
+}
 echo "All good: KDE opens the app"

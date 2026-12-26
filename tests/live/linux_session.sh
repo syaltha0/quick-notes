@@ -27,7 +27,7 @@ session() {
     "$app" --background >"$1.out" 2>&1 &
     resident=$!
     sleep 4
-    kill -0 "$resident" || { cat "$1.out"; exit 1; }
+    kill -0 "$resident" || { cat "$1.out"; ls "$XDG_RUNTIME_DIR"; exit 1; }
     "$app" --add "from $1" --note "$1"
     await "grep -qsx 'from $1' '$HOME/Quick Notes/$1.md'"
     # A launch with the token that desktops hand out has to open the window.
@@ -55,9 +55,13 @@ export DISPLAY=:7
 sleep 2
 session xcb
 
-weston --backend=headless --socket=wayland-test --idle-time=0 >/dev/null 2>&1 &
+# Older versions want the file name of the backend.
+for backend in headless headless-backend.so; do
+    test -e "$XDG_RUNTIME_DIR/wayland-test" ||
+        weston --backend=$backend --socket=wayland-test --idle-time=0 >/dev/null 2>&1 &
+    sleep 3
+done
 export WAYLAND_DISPLAY=wayland-test
-sleep 3
 session wayland
 
 grep -q "Started" "$log"

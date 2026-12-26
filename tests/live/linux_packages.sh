@@ -24,7 +24,7 @@ elif command -v zypper >/dev/null; then
     zypper -nq install --no-recommends ca-certificates ca-certificates-mozilla dbus-1-daemon \
         google-noto-sans-fonts procps util-linux gawk weston xorg-x11-server-Xvfb xdotool >/dev/null
     test "$kind" = rpm || zypper -nq install --no-recommends libEGL1 libGL1 fontconfig \
-        libdbus-1-3 libglib-2_0-0 libwayland-cursor0 libwayland-egl1 libX11-xcb1 >/dev/null
+        libdbus-1-3 libglib-2_0-0 libgthread-2_0-0 libgio-2_0-0 libwayland-cursor0 libwayland-egl1 libX11-xcb1 >/dev/null
 else
     pacman -Syu --noconfirm --needed noto-fonts procps-ng weston xorg-server-xvfb xdotool \
         >/dev/null

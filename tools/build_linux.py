@@ -42,9 +42,22 @@ FROM_SYSTEM = (
     "libz.so*",
     "libdbus-1.so*",
     "libsystemd.so*",
+    "libgbm.so*",
+    # The parts of GLib have to come from the same version, with what they need.
     "libglib-2.0.so*",
     "libgthread-2.0.so*",
+    "libgobject-2.0.so*",
+    "libgmodule-2.0.so*",
+    "libgio-2.0.so*",
     "libpcre*.so*",
+    "libmount.so*",
+    "libblkid.so*",
+    "libselinux.so*",
+    # Only for libsystemd.
+    "libgcrypt.so*",
+    "libgpg-error.so*",
+    "libcap.so*",
+    "liblz4.so*",
 )
 # Shipped by the Qt hooks but never used by this app.
 UNUSED = (
@@ -52,7 +65,7 @@ UNUSED = (
     "libQt6Quick*",
     "libQt6Qml*",
     "libQt6VirtualKeyboard*",
-    "libQt6EglFS*",
+    "libQt6EglF[sS]*",
     "libgtk-3*",
     "libgdk*",
     "plugins/imageformats/*pdf*",
@@ -241,6 +254,9 @@ def build(out: Path) -> None:
         "libfontconfig.so.1",
         "libfreetype.so.6",
         "libglib-2.0.so.0",
+        "libgthread-2.0.so.0",
+        "libgobject-2.0.so.0",
+        "libgio-2.0.so.0",
         "libwayland-client.so.0",
         "libwayland-cursor.so.0",
         "libwayland-egl.so.1",
