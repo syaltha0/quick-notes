@@ -1,0 +1,1 @@
+"""Quick Note desktop capture."""
