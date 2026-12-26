@@ -36,6 +36,9 @@ class Options:
     drafts: bool = True
     on_top: bool = True
     default_note: str = DEFAULT_NOTE
+    remote: bool = False
+    server: str = ""
+    username: str = ""
 
 
 def load_options(path: Path) -> Options:

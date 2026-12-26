@@ -163,6 +163,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "pyside6-essentials" },
+    { name = "pywin32-ctypes", marker = "sys_platform == 'win32'" },
 ]
 
 [package.dev-dependencies]
@@ -174,7 +175,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pyside6-essentials", specifier = ">=6.9,<7" }]
+requires-dist = [
+    { name = "pyside6-essentials", specifier = ">=6.9,<7" },
+    { name = "pywin32-ctypes", marker = "sys_platform == 'win32'", specifier = ">=0.2.3" },
+]
 
 [package.metadata.requires-dev]
 dev = [

@@ -21,6 +21,8 @@ def build():
             "QuickNote",
             "--windowed",
             "--onedir",
+            "--collect-submodules",
+            "win32ctypes.core.ctypes",
             "--noconfirm",
             "--icon",
             str(icon.resolve()),
