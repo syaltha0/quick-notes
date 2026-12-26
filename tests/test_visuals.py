@@ -7,11 +7,11 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QFontDatabase
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from quicknote.settings import NotePicker
+from quicknote.settings import NotePicker, Settings
 from quicknote.storage import Options
 from quicknote.window import NoteWindow
 
@@ -19,6 +19,11 @@ from quicknote.window import NoteWindow
 @pytest.fixture(scope="module")
 def app():
     app = QApplication.instance() or QApplication([])
+    assert isinstance(app, QApplication)
+    if not QFontDatabase.families() and os.name == "nt":
+        # The Windows offscreen plugin does not enumerate system fonts.
+        for filename in ("segoeui.ttf", "arial.ttf"):
+            QFontDatabase.addApplicationFont(os.path.join(os.environ["WINDIR"], "Fonts", filename))
     app.setStyle("Fusion")
     return app
 
@@ -87,3 +92,60 @@ def test_list_thumb_has_an_inset_and_a_large_drag_target(picker):
     assert row[:4] == [paper] * 4
     assert any(color != paper for color in row[4:-2])
     assert row[-2:] == [paper] * 2
+
+
+@pytest.mark.parametrize("theme", ["Defne", "Gece"])
+@pytest.mark.parametrize("name", ["default_note", "family", "position"])
+def test_popup_surfaces_follow_panel_instead_of_os(app, editor, name, theme):
+    dialog = Settings(editor, editor.config, editor.apply_options)
+    dialog.theme.setCurrentText(theme)
+    dialog.tabs.setCurrentIndex(0 if name == "default_note" else 1)
+    dialog.show()
+    app.processEvents()
+    box = getattr(dialog, name)
+    if name == "family" and not box.count():
+        dialog.deleteLater()
+        pytest.skip("This Qt backend has no font families")
+    popup = box.view().window()
+    try:
+        box.showPopup()
+        app.processEvents()
+        assert popup.isVisible()
+        image = popup.grab().toImage()
+        y = round(3 * image.devicePixelRatio())
+        expected = QColor(dialog.last_colors.paper)
+        assert image.pixelColor(image.width() // 2, y) == expected
+        assert image.pixelColor(image.width() // 2, image.height() - y) == expected
+        assert image.pixelColor(0, 0).alpha() < 30
+        assert box.view().currentIndex().row() == box.currentIndex()
+    finally:
+        box.hidePopup()
+        dialog.reject()
+        dialog.deleteLater()
+        app.processEvents()
+
+
+def test_popup_tracks_active_choice_and_escape_cancels(app, editor):
+    config = Options(editor.config.folder, position="Sağ altta")
+    dialog = Settings(editor, config, editor.apply_options)
+    dialog.tabs.setCurrentIndex(1)
+    dialog.show()
+    box = dialog.position
+    box.showPopup()
+    app.processEvents()
+    view = box.view()
+    assert view.currentIndex().row() == box.currentIndex() == 2
+    QTest.keyClick(view, Qt.Key.Key_Up)
+    QTest.keyClick(view, Qt.Key.Key_Escape)
+    app.processEvents()
+    assert dialog.isVisible() and not view.window().isVisible()
+    assert box.currentText() == "Sağ altta"
+    box.showPopup()
+    app.processEvents()
+    QTest.keyClick(view, Qt.Key.Key_Home)
+    QTest.keyClick(view, Qt.Key.Key_Return)
+    app.processEvents()
+    assert box.currentText() == "Ortada"
+    assert dialog.isVisible()
+    dialog.reject()
+    dialog.deleteLater()

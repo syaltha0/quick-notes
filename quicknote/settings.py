@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .choices import ChoiceList
 from .cloud import CloudError, server_url
 from .components import FetchNotes, Panel, Segments, Switch, button, hint, label
 from .desktop import WINDOWS, starts_at_login
@@ -230,6 +231,8 @@ class Settings(Panel):
         self.width_box = number(config.width, 440, 960, " px")
         self.width_box.setSingleStep(20)
         self.position = combo(["Ortada", "Üstte", "Sağ altta"], config.position)
+        for choice in (self.default_note, self.theme, self.accent, self.family, self.position):
+            ChoiceList(choice, self)
         self.preview = label("Aklında ne var?")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setMinimumHeight(76)
@@ -339,7 +342,10 @@ class Settings(Panel):
         current = self.default_note.currentText()
         self.default_note.clear()
         self.default_note.addItems(list(dict.fromkeys([DEFAULT_NOTE, *names])))
-        self.default_note.setEditText(current)
+        index = self.default_note.findText(current)
+        self.default_note.setCurrentIndex(index)
+        if index < 0:
+            self.default_note.setEditText(current)
 
     def browse(self):
         path = QFileDialog.getExistingDirectory(self, "Not klasörünü seç", self.path.text())
