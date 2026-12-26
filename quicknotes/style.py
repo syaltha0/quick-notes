@@ -197,12 +197,13 @@ MARK = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
     <stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/>
     </linearGradient></defs>
     <rect width="64" height="64" rx="15" fill="url(#g)"/>
+    <g transform="translate(-4.65 -4.8) scale(1.15)">
     <path d="M18 11h19l12 12v25a5 5 0 0 1-5 5H18a5 5 0 0 1-5-5V16a5 5 0 0 1 5-5Z" fill="{paper}"/>
     <path d="M37 11l12 12h-8a4 4 0 0 1-4-4Z" fill="{fold}"/>
     <path d="M21 23h9" stroke="{line}" stroke-width="4.500" stroke-linecap="round" fill="none"/>
     <path d="M41 31v5a4 4 0 0 1-4 4H22m6-6.500L21.500 40l6.500 6.500" stroke="{line}"
     stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    </svg>"""
+    </g></svg>"""
 
 
 def mark_svg(theme: Colors | None = None) -> str:

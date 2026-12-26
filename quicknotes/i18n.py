@@ -54,7 +54,7 @@ TURKISH = {
         "Nextcloud'a ulaşılınca bu kayıt “{name}” notuna eklenecek."
     ),
     "Entries sent": "Bekleyen kayıtlar gönderildi",
-    "{count} entries reached Nextcloud.": "Nextcloud'a {count} kayıt gönderildi.",
+    "Entries that reached Nextcloud: {count}": "Nextcloud'a ulaşan kayıt sayısı: {count}",
     "Entries are still waiting": "Kayıtlar hâlâ bekliyor",
     "Edit the first one": "İlkini düzenle",
     "Send waiting entries ({count})": "Bekleyen kayıtları gönder ({count})",
@@ -91,6 +91,7 @@ TURKISH = {
     "Default": "Varsayılan",
     "Make this the default note": "Bunu varsayılan not yap",
     "{count} notes": "{count} not",
+    "1 note": "1 not",
     "Choose": "Seç",
     "Cancel": "Vazgeç",
     "Try again": "Yeniden dene",
@@ -130,7 +131,7 @@ TURKISH = {
     ),
     "Test the connection": "Bağlantıyı dene",
     "Connecting…": "Bağlanıyor…",
-    "Connected · {count} notes": "Bağlandı · {count} not",
+    "Connected": "Bağlandı",
     "Default note": "Varsayılan not",
     "Pick a note or type a new name. Add {date} to the name to start a new note every day.": (
         "Bir not seç ya da yeni bir ad yaz. Ada {tarih} eklersen her gün yeni bir not açılır."
@@ -330,6 +331,10 @@ def set_language(choice: str) -> None:
 
 def _(text: str) -> str:
     return TURKISH.get(text, text) if _language == "tr" else text
+
+
+def count_notes(count: int) -> str:
+    return _("1 note") if count == 1 else _("{count} notes").format(count=count)
 
 
 def N_(text: str) -> str:

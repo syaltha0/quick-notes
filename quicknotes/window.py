@@ -622,7 +622,8 @@ class NoteWindow(QWidget):
         self.schedule_retry()
         if not job.error:
             self.notice.emit(
-                _("Entries sent"), _("{count} entries reached Nextcloud.").format(count=job.result)
+                _("Entries sent"),
+                _("Entries that reached Nextcloud: {count}").format(count=job.result),
             )
             return
         if not report:

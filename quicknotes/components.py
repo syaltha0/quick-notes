@@ -135,7 +135,7 @@ class Surface(QFrame):
         painter.setPen(Qt.PenStyle.NoPen)
         spread = min(left, right, top + 5, bottom - 5)
         for step in range(spread, 0, -1):
-            painter.setBrush(QColor(7, 16, 31, 1 + round(7 * (1 - step / spread) ** 1.6)))
+            painter.setBrush(QColor(7, 16, 31, 1 + round(5 * (1 - step / spread) ** 2)))
             corner = self.radius + step
             painter.drawRoundedRect(card.adjusted(-step, -step + 4, step, step + 4), corner, corner)
         painter.setPen(QPen(QColor(self.theme.line), 1))

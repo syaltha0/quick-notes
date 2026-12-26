@@ -1,0 +1,11 @@
+name: Idea / Fikir
+description: Suggest an improvement / Bir iyileştirme öner
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do? / Ne yapabilmek istersin?
+      description: Describe the need before the solution. / Çözümden önce ihtiyacı anlat.
+    validations:
+      required: true

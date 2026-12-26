@@ -1,82 +1,27 @@
-"""Single resident process, tray menu and command line."""
+"""The resident process: tray menu, incoming commands and startup."""
 
-import argparse
-import hashlib
 import json
 import os
 import subprocess
 from pathlib import Path
 
 from PySide6.QtCore import (
-    QCoreApplication,
     QLibraryInfo,
-    QLockFile,
     QObject,
-    QStandardPaths,
     QTranslator,
 )
-from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from . import __version__, i18n
-from .desktop import WINDOWS, launch_args
+from .desktop import launch_args
 from .i18n import _
+from .instance import MAX_MESSAGE, serve
 from .storage import default_options, load_options
 from .style import icon, logo
 from .window import NoteWindow
 
 RESTART = 77
-MAX_MESSAGE = 1024 * 1024
-
-
-def parse(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="quick-notes", description="Quick Notes")
-    parser.add_argument("--version", action="version", version=f"Quick Notes {__version__}")
-    parser.add_argument("--background", action="store_true", help="start without a window")
-    parser.add_argument("--settings", action="store_true", help="open the settings")
-    parser.add_argument("--add", metavar="TEXT", help="save TEXT without opening the window")
-    parser.add_argument("--note", metavar="NAME", default="", help="note that receives --add")
-    parser.add_argument("--quit", action="store_true", help="close the running app")
-    return parser.parse_args(argv)
-
-
-def message(args: argparse.Namespace) -> dict[str, str] | None:
-    if args.add is not None:
-        return {"do": "add", "text": args.add, "note": args.note}
-    if args.quit:
-        return {"do": "quit"}
-    if args.settings:
-        return {"do": "settings"}
-    return None if args.background else {"do": "show"}
-
-
-def listen(data: Path, command: dict[str, str] | None) -> tuple[QLockFile, QLocalServer] | None:
-    """Become the resident process, or hand the command to the one that already runs."""
-    name = "quick-notes-" + hashlib.sha256(str(data).encode()).hexdigest()[:24]
-    lock = QLockFile(str(data / "instance.lock"))
-    lock.setStaleLockTime(0)
-    if not lock.tryLock(0):
-        if command:
-            client = QLocalSocket()
-            client.connectToServer(name)
-            answered = False
-            if client.waitForConnected(1500):
-                client.write(json.dumps(command).encode() + b"\n")
-                # Closing early can drop the command, so stay until it was read.
-                answered = client.waitForReadyRead(3000)
-            client.abort()
-            if not answered:
-                raise OSError(_("The running Quick Notes did not answer. Try again."))
-        return None
-
-    server = QLocalServer()
-    # Only processes of the same user may send commands.
-    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
-    if not WINDOWS:
-        QLocalServer.removeServer(name)
-    if not server.listen(name):
-        raise OSError(server.errorString())
-    return lock, server
 
 
 def load(path: Path):
@@ -181,19 +126,12 @@ class Resident(QObject):
                 self.notify(_("The note was not saved"), str(error))
 
 
-def run(argv: list[str]) -> int:
-    args = parse(argv[1:])
-    command = message(args)
-    QCoreApplication.setApplicationName("Quick Notes")
-    data = Path(
-        QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
-    )
-    i18n.set_language("system")  # Names the default note on the first start.
+def run(argv: list[str], data: Path, command: dict[str, str] | None) -> int:
+    """Run until the user quits. The caller holds the instance lock."""
     problem = ""
     damaged = False
     config = default_options()
     try:
-        data.mkdir(parents=True, exist_ok=True, mode=0o700)
         config, damaged = load(data / "settings.json")
     except OSError as error:
         problem = str(error)
@@ -211,10 +149,7 @@ def run(argv: list[str]) -> int:
     try:
         if problem:
             raise OSError(problem)
-        instance = listen(data, command)
-        if instance is None or args.quit:
-            return 0
-        lock, server = instance
+        server = serve(data)
         window = NoteWindow(config, data)
     except OSError as error:
         QMessageBox.critical(None, _("Quick Notes could not start"), f"{error}\n\n{data}")
@@ -240,11 +175,11 @@ def run(argv: list[str]) -> int:
     window.write_draft()
     resident.tray.hide()
     server.close()
-    lock.unlock()
     icon.cache_clear()
     logo.cache_clear()
-    if code == RESTART:
-        environment = {k: v for k, v in os.environ.items() if k != "QT_SCALE_FACTOR"}
-        subprocess.Popen([*launch_args(), "--settings"], env=environment, close_fds=True)
-        return 0
     return code
+
+
+def relaunch() -> None:
+    environment = {k: v for k, v in os.environ.items() if k != "QT_SCALE_FACTOR"}
+    subprocess.Popen([*launch_args(), "--settings"], env=environment, close_fds=True)

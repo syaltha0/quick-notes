@@ -12,9 +12,10 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QScrollArea
 
 from install_linux import install, uninstall
 from quicknotes import i18n
-from quicknotes.app import Resident, listen, load, message, parse
+from quicknotes.app import Resident, load
 from quicknotes.cloud import CloudError, Offline
 from quicknotes.desktop import WINDOWS, key_codes
+from quicknotes.instance import claim, message, parse, send, serve
 from quicknotes.picker import NotePicker
 from quicknotes.settings import Settings
 from quicknotes.storage import Options, load_options
@@ -351,7 +352,7 @@ def test_remote_setup_picker_and_save(window, monkeypatch):
     dialog.probe()
     assert QThreadPool.globalInstance().waitForDone(3000)
     QApplication.processEvents()
-    assert dialog.connection.text() == "Connected · 1 notes"
+    assert dialog.connection.text() == "Connected · 1 note"
     assert saved == []
     dialog.default_note.setCurrentText("Okul/Ders.md")
     dialog.submit()
@@ -452,10 +453,11 @@ def test_command_line():
 CLIENT = """
 import json, sys
 from pathlib import Path
-from PySide6.QtCore import QCoreApplication
-from quicknotes.app import listen
-app = QCoreApplication([])
-assert listen(Path(sys.argv[1]), json.loads(sys.argv[2])) is None
+from quicknotes.instance import claim, send
+assert "PySide6.QtWidgets" not in sys.modules
+data = Path(sys.argv[1])
+assert claim(data) is None
+send(data, json.loads(sys.argv[2]))
 """
 
 
@@ -468,13 +470,12 @@ def launch(app, data, command):
         assert process.returncode == 0
 
 
-def test_second_launch_sends_its_command(app, window):
-    first = listen(window.data, None)
-    assert first
-    lock, server = first
+def test_second_launch_sends_its_command(app, window, monkeypatch):
+    lock = claim(window.data)
+    assert lock
+    server = serve(window.data)
     resident = Resident(app, window, server)
     window.hide()
-    assert listen(window.data, None) is None
     launch(app, window.data, {"do": "add", "text": "satır\niki", "note": "Ev"})
     settle(window)
     assert note(window, "Ev.md") == "satır\niki\n"
@@ -492,6 +493,9 @@ def test_second_launch_sends_its_command(app, window):
     assert "Undo the last save" in [action.text() for action in resident.menu.actions()]
     resident.tray.hide()
     server.close()
+    monkeypatch.setattr("quicknotes.instance.time.sleep", lambda seconds: None)
+    with pytest.raises(OSError):
+        send(window.data, {"do": "show"})
     lock.unlock()
 
 

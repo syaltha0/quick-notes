@@ -29,7 +29,7 @@ from .choices import ChoiceList
 from .cloud import CloudError, server_url
 from .components import FetchNotes, Panel, Segments, Switch, announce, button, hint, label
 from .desktop import WINDOWS, starts_at_login
-from .i18n import N_, _
+from .i18n import N_, _, count_notes
 from .storage import (
     CHOICES,
     RANGES,
@@ -471,7 +471,7 @@ class Settings(Panel):
         self.path.setToolTip(str(folder))
         local = self.mode.value() == "local" and folder.is_absolute()
         names = note_names(folder) if local else []
-        self.file_count.setText(_("{count} notes").format(count=len(names)) if names else "")
+        self.file_count.setText(count_notes(len(names)) if names else "")
         self.fill_names(names)
 
     def fill_names(self, names):
@@ -618,7 +618,7 @@ class Settings(Panel):
             self.show_section(0)
             self.connection_status(error, error=True)
             return
-        self.connection_status(_("Connected · {count} notes").format(count=len(names)))
+        self.connection_status(f"{_('Connected')} · {count_notes(len(names))}")
         self.fill_names(names)
         if job and job.remember:
             self.commit(job.config)

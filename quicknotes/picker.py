@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from .components import FetchNotes, Panel, Switch, button, hint, label
-from .i18n import _
+from .i18n import _, count_notes
 from .notelist import CREATE, NAME, SLOT, NoteRow
 from .storage import Options, note_name, note_names
 from .style import icon
@@ -177,7 +177,7 @@ class NotePicker(Panel):
         spoken = _("New note: {name}").format(name=fresh.removesuffix(".md"))
         self.fresh.setText(spoken if fresh else "")
         rows = matches + ([last] if fresh else [])
-        self.count.setText(_("{count} notes").format(count=len(matches)))
+        self.count.setText(count_notes(len(matches)))
         if not rows:
             self.notes.setCurrentRow(-1)
             self.show_message(

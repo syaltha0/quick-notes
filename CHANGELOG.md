@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.9.0 (preview)
+
+The app is now called Quick Notes.
+
+### Added
+
+- English interface. The language follows the system or your choice.
+- Entries can be bullets or checkboxes, go to the beginning or end of a note, and be separated by a blank line, a divider or nothing.
+- Undo the last save with Ctrl+Shift+Z.
+- Entries wait on the device while Nextcloud cannot be reached.
+- Daily, monthly and yearly notes with `{date}`, `{month}` and `{year}`.
+- Create a note from the picker, and switch to recent notes with Ctrl+1 to Ctrl+9.
+- List continuation, bold, italic and checkbox keys, and text zoom.
+- Six more themes, custom accent colors, and settings for corners, opacity, height and position.
+- Interface scaling from 75 % to 250 %, a light high-contrast theme and screen reader announcements.
+- Commands to add text, open the settings and quit.
+
+### Changed
+
+- Settings are grouped into sections that adapt to narrow displays.
+- A damaged settings or draft file no longer stops the app. It is set aside and kept.
+- The Windows package is about a quarter smaller.

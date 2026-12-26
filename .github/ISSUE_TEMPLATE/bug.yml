@@ -1,0 +1,23 @@
+name: Bug report / Hata bildirimi
+description: Something does not work / Bir şey çalışmıyor
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Ne oldu?
+      description: Steps, what you expected and what you saw. Please leave out private notes and passwords.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System / Sistem
+      placeholder: Windows 11, 150 % scaling · CachyOS, KDE Plasma, Wayland
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / Sürüm
+      description: Settings → General → About / Ayarlar → Genel → Hakkında

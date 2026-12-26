@@ -28,6 +28,8 @@ UNUSED = (
     "plugins/platforms/qdirect2d.dll",
     "plugins/platforms/qminimal.dll",
     "plugins/networkinformation/*",
+    "plugins/tls/*",
+    "plugins/generic/*",
 )
 VERSION = """VSVersionInfo(
   ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}),
