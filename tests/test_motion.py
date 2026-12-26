@@ -7,11 +7,11 @@ from layout import problems
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtTest import QTest
 
-from quicknotes import motion, toast
-from quicknotes.settings import Settings
-from quicknotes.storage import Options
-from quicknotes.toast import Toast
-from quicknotes.window import NoteWindow
+from quicknotes.core.options import Options
+from quicknotes.ui import motion, toast
+from quicknotes.ui.settings import Settings
+from quicknotes.ui.toast import Toast
+from quicknotes.ui.window import NoteWindow
 
 SLOW = motion.USUAL * 3
 

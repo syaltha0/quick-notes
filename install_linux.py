@@ -7,9 +7,9 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
-from quicknotes.desktop import desktop_quote, startup_file
-from quicknotes.storage import atomic_write
-from quicknotes.style import logo, mark_svg
+from quicknotes.core.files import atomic_write
+from quicknotes.system.desktop import desktop_quote, startup_file
+from quicknotes.ui.style import logo, mark_svg
 
 ENTRY = """[Desktop Entry]
 Version=1.0
@@ -52,9 +52,8 @@ def install(data: Path, interpreter: str) -> Path:
     package = where["app"] / "quicknotes"
     # Modules removed from a newer version must not stay behind.
     shutil.rmtree(package, ignore_errors=True)
-    package.mkdir(parents=True)
-    for module in (source / "quicknotes").glob("*.py"):
-        shutil.copyfile(module, package / module.name)
+    hidden = shutil.ignore_patterns("__pycache__")
+    shutil.copytree(source / "quicknotes", package, ignore=hidden)
     shutil.copyfile(source / "main.py", where["app"] / "main.py")
     for name in ("entry", "vector", "image"):
         where[name].parent.mkdir(parents=True, exist_ok=True)

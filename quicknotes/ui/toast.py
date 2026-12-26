@@ -6,10 +6,11 @@ from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Si
 from PySide6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 
+from ..core.i18n import _
+from ..core.options import Options
 from . import motion
-from .components import Surface, announce, button, label, tool
-from .i18n import _
-from .storage import Options
+from .controls import announce, button, label, tool
+from .panel import Surface
 from .style import colors, icon, palette, sheet
 
 WIDTH = 340

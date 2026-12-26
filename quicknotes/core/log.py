@@ -10,8 +10,8 @@ from pathlib import Path
 from PySide6.QtCore import QtMsgType, qInstallMessageHandler, qVersion
 from PySide6.QtGui import QGuiApplication
 
-from . import __version__
-from .storage import Options
+from .. import __version__
+from .options import Options
 
 log = logging.getLogger("quicknotes")
 FILE = "quick-notes.log"

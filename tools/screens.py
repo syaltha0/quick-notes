@@ -9,11 +9,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtWidgets import QApplication
 
-from quicknotes import i18n
-from quicknotes.picker import NotePicker
-from quicknotes.settings import Settings
-from quicknotes.storage import Options
-from quicknotes.window import NoteWindow
+from quicknotes.core import i18n
+from quicknotes.core.options import Options
+from quicknotes.ui.picker import NotePicker
+from quicknotes.ui.settings import Settings
+from quicknotes.ui.window import NoteWindow
 
 
 def main(out: Path, sizes: list[str]) -> None:

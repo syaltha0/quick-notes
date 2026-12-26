@@ -24,25 +24,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __version__, motion
-from .appearance import FontPreview, Swatches
+from .. import __version__
+from ..core.cloud import CloudError, server_url
+from ..core.i18n import N_, _, count_notes
+from ..core.log import report
+from ..core.names import note_name, note_names
+from ..core.notes import format_entry, join_entry
+from ..core.options import CHOICES, RANGES, Options, default_options
+from ..system.desktop import WINDOWS, starts_at_login
+from . import motion
 from .choices import ChoiceList
-from .cloud import CloudError, server_url
-from .components import FetchNotes, Glider, Panel, Segments, Switch, announce, button, hint, label
-from .desktop import WINDOWS, starts_at_login
-from .i18n import N_, _, count_notes
-from .log import report
-from .storage import (
-    CHOICES,
-    RANGES,
-    Options,
-    default_options,
-    format_entry,
-    join_entry,
-    note_name,
-    note_names,
-)
+from .controls import Glider, Segments, Switch, announce, button, hint, label
+from .jobs import FetchNotes
+from .panel import Panel
 from .style import ACCENT_NAMES, colors, icon
+from .swatches import FontPreview, Swatches
 
 SHORTCUTS = [
     (N_("New line"), "Shift+Enter"),

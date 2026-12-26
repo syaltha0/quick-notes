@@ -9,8 +9,8 @@ from pathlib import Path
 from PySide6.QtCore import QAbstractNativeEventFilter, QTimer
 from PySide6.QtWidgets import QApplication
 
-from .i18n import _
-from .storage import atomic_write
+from ..core.files import atomic_write
+from ..core.i18n import _
 
 WINDOWS = sys.platform == "win32"
 if WINDOWS:

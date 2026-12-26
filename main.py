@@ -5,8 +5,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QStandardPaths
 
-from quicknotes import i18n
-from quicknotes.instance import claim, message, parse, send
+from quicknotes.core import i18n
+from quicknotes.system.instance import claim, message, parse, send
 
 
 def main(argv: list[str]) -> int:
@@ -35,8 +35,8 @@ def main(argv: list[str]) -> int:
         del app
         return 1
 
-    from quicknotes import log
     from quicknotes.app import RESTART, relaunch, run
+    from quicknotes.core import log
 
     log.start(data)
     code = run(argv, data, command)

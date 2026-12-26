@@ -14,15 +14,16 @@ from PySide6.QtCore import (
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
-from . import __version__, i18n
-from .desktop import launch_args
-from .i18n import _
-from .instance import MAX_MESSAGE, serve
-from .log import details, log
-from .storage import default_options, load_options
-from .style import icon, logo
-from .toast import Toast, welcome
-from .window import NoteWindow
+from . import __version__
+from .core import i18n
+from .core.i18n import _
+from .core.log import details, log
+from .core.options import default_options, load_options
+from .system.desktop import launch_args
+from .system.instance import MAX_MESSAGE, serve
+from .ui.style import icon, logo
+from .ui.toast import Toast, welcome
+from .ui.window import NoteWindow
 
 RESTART = 77
 

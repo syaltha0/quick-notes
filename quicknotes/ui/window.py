@@ -15,31 +15,23 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..core.cloud import CloudError, Nextcloud, Offline, server_url
+from ..core.files import atomic_write, read_json
+from ..core.i18n import _, set_language
+from ..core.log import log, reason
+from ..core.names import expand_name, note_name
+from ..core.notes import Receipt, format_entry, prepare_folder, save_note, undo_note
+from ..core.options import RANGES, Options, save_options
+from ..core.outbox import Outbox
+from ..system.desktop import Hotkey, focus, set_startup, starts_at_login
 from . import motion
-from .actions import CaptureButton
-from .cloud import CloudError, Nextcloud, Offline, server_url
-from .components import Job, Surface, announce, label, tool
-from .desktop import Hotkey, focus, set_startup, starts_at_login
+from .capture_button import CaptureButton
+from .controls import announce, label, tool
 from .editor import Editor
-from .i18n import _, set_language
-from .log import log, reason
-from .outbox import Outbox
+from .jobs import Job
+from .panel import Surface
 from .picker import NotePicker
 from .settings import Settings
-from .storage import (
-    RANGES,
-    Options,
-    Receipt,
-    atomic_write,
-    expand_name,
-    format_entry,
-    note_name,
-    prepare_folder,
-    read_json,
-    save_note,
-    save_options,
-    undo_note,
-)
 from .style import colors, icon, logo, palette, sheet
 
 RETRY_MS = 120_000

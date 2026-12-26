@@ -5,9 +5,9 @@ from itertools import combinations
 from PySide6.QtCore import QPoint, QRect
 from PySide6.QtWidgets import QAbstractButton, QLabel, QLineEdit, QScrollArea, QWidget
 
-from quicknotes.actions import CaptureButton
-from quicknotes.appearance import FontPreview, Swatch
-from quicknotes.components import Switch
+from quicknotes.ui.capture_button import CaptureButton
+from quicknotes.ui.controls import Switch
+from quicknotes.ui.swatches import FontPreview, Swatch
 
 
 def box(widget: QWidget, root: QWidget) -> QRect:

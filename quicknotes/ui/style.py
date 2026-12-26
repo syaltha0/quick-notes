@@ -7,10 +7,10 @@ from functools import lru_cache
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
-from .i18n import N_
-from .storage import Options
+from ..core.i18n import N_
+from ..core.options import Options
 
 
 @dataclass(frozen=True)
@@ -116,6 +116,13 @@ def readable(value: str, paper: str, soft: str, dark: bool) -> str:
             return "#ffffff" if dark else "#000000"
         color = QColor.fromHslF(hue, saturation, lightness)
     return color.name()
+
+
+def active_colors(widget: QWidget) -> Colors:
+    """The colors of the panel that a control was placed in."""
+    found = getattr(widget.window(), "last_colors", None)
+    assert isinstance(found, Colors)
+    return found
 
 
 def system_theme() -> str:

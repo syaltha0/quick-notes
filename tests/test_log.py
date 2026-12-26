@@ -3,10 +3,10 @@ import sys
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from quicknotes import log
-from quicknotes.settings import Settings
-from quicknotes.storage import Options
-from quicknotes.window import NoteWindow
+from quicknotes.core import log
+from quicknotes.core.options import Options
+from quicknotes.ui.settings import Settings
+from quicknotes.ui.window import NoteWindow
 
 
 @pytest.fixture
@@ -20,7 +20,7 @@ def logfile(tmp_path, monkeypatch):
 
 
 def test_log_has_no_note_text_name_or_home_folder(app, tmp_path, logfile, monkeypatch):
-    monkeypatch.setattr("quicknotes.window.QMessageBox.warning", lambda *args: None)
+    monkeypatch.setattr("quicknotes.ui.window.QMessageBox.warning", lambda *args: None)
     folder = tmp_path / "ada" / "missing" / "Notes"
     window = NoteWindow(Options(str(folder), animate=False), tmp_path)
     window.set_target("Secret title.md")

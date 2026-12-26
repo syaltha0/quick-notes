@@ -11,7 +11,9 @@ from urllib.parse import quote, urlsplit
 
 from .i18n import N_, _
 from .log import log
-from .storage import Options, Receipt, join_entry, note_name, trim_blank_edges
+from .names import note_name
+from .notes import Receipt, join_entry, trim_blank_edges
+from .options import Options
 
 MAX_RESPONSE = 16 * 1024 * 1024
 

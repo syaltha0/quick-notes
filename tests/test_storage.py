@@ -5,19 +5,15 @@ from pathlib import Path
 
 import pytest
 
-from quicknotes import i18n
-from quicknotes.storage import (
+from quicknotes.core import i18n
+from quicknotes.core.names import expand_name, note_names
+from quicknotes.core.notes import format_entry, join_entry, save_note, undo_note
+from quicknotes.core.options import (
     Options,
     default_folder,
     default_options,
-    expand_name,
-    format_entry,
-    join_entry,
     load_options,
-    note_names,
-    save_note,
     save_options,
-    undo_note,
 )
 
 NOW = datetime(2027, 2, 3, 9, 5)
@@ -193,7 +189,7 @@ def test_binary_note_is_refused(tmp_path):
 
 
 def test_concurrent_update_not_overwritten(tmp_path, monkeypatch):
-    import quicknotes.storage as storage
+    import quicknotes.core.notes as storage
 
     config = Options(str(tmp_path))
     save_note(config, "önce")

@@ -10,10 +10,10 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from quicknotes import cloud
-from quicknotes.cloud import CloudError, Nextcloud, Offline
-from quicknotes.outbox import Outbox
-from quicknotes.storage import Options
+from quicknotes.core import cloud
+from quicknotes.core.cloud import CloudError, Nextcloud, Offline
+from quicknotes.core.options import Options
+from quicknotes.core.outbox import Outbox
 
 PASSWORD = os.environ["QN_PASSWORD"]
 CONFIG = Options(

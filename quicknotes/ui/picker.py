@@ -13,10 +13,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .components import FetchNotes, Panel, Switch, button, hint, label
-from .i18n import _, count_notes
+from ..core.i18n import _, count_notes
+from ..core.names import note_name, note_names
+from ..core.options import Options
+from .controls import Switch, button, hint, label
+from .jobs import FetchNotes
 from .notelist import CREATE, NAME, SLOT, NoteRow
-from .storage import Options, note_name, note_names
+from .panel import Panel
 from .style import icon
 
 

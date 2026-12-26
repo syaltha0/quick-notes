@@ -13,15 +13,15 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QScrollArea
 
 from install_linux import install, uninstall
-from quicknotes import i18n
 from quicknotes.app import Resident, load
-from quicknotes.cloud import CloudError, Offline
-from quicknotes.desktop import WINDOWS, key_codes
-from quicknotes.instance import claim, message, parse, send, serve
-from quicknotes.picker import NotePicker
-from quicknotes.settings import Settings
-from quicknotes.storage import Options, load_options
-from quicknotes.window import NoteWindow
+from quicknotes.core import i18n
+from quicknotes.core.cloud import CloudError, Offline
+from quicknotes.core.options import Options, load_options
+from quicknotes.system.desktop import WINDOWS, key_codes
+from quicknotes.system.instance import claim, message, parse, send, serve
+from quicknotes.ui.picker import NotePicker
+from quicknotes.ui.settings import Settings
+from quicknotes.ui.window import NoteWindow
 
 SHIFT = Qt.KeyboardModifier.ShiftModifier
 CTRL = Qt.KeyboardModifier.ControlModifier
@@ -58,7 +58,7 @@ def window(app, tmp_path, monkeypatch):
 
 @pytest.fixture
 def remote(window, monkeypatch):
-    monkeypatch.setattr("quicknotes.cloud.credential", lambda c: "fake")
+    monkeypatch.setattr("quicknotes.core.cloud.credential", lambda c: "fake")
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: None)
     window.config = replace(
         window.config, remote=True, server="https://cloud.example.test", username="demo"
@@ -330,7 +330,7 @@ def test_linux_installer(app, tmp_path, monkeypatch):
     assert 'Exec="/usr/bin/python3" "' in content
     assert "X-KDE-Shortcuts=Ctrl+Alt+N" in content
     assert (data / "quick-notes/main.py").exists()
-    assert (data / "quick-notes/quicknotes/window.py").exists()
+    assert (data / "quick-notes/quicknotes/ui/window.py").exists()
     stale = data / "quick-notes/quicknotes/removed.py"
     stale.touch()
     assert install(data, "/usr/bin/python3") == path
@@ -341,11 +341,9 @@ def test_linux_installer(app, tmp_path, monkeypatch):
 
 def test_remote_setup_picker_and_save(window, monkeypatch):
     saved = []
-    monkeypatch.setattr(
-        "quicknotes.components.credential", lambda c, p: saved.append((c.username, p))
-    )
-    monkeypatch.setattr("quicknotes.cloud.credential", lambda c: "fake")
-    monkeypatch.setattr("quicknotes.cloud.Nextcloud.notes", lambda _: {"Okul/Ders.md": 12})
+    monkeypatch.setattr("quicknotes.ui.jobs.credential", lambda c, p: saved.append((c.username, p)))
+    monkeypatch.setattr("quicknotes.core.cloud.credential", lambda c: "fake")
+    monkeypatch.setattr("quicknotes.core.cloud.Nextcloud.notes", lambda _: {"Okul/Ders.md": 12})
     dialog = Settings(window, window.config, window.apply_options)
     dialog.mode.set_value("remote")
     dialog.server.setText("https://cloud.example.test")
@@ -376,7 +374,7 @@ def test_remote_failure_keeps_target_and_draft(remote, monkeypatch):
     def conflict(*args):
         raise CloudError("The note changed.")
 
-    monkeypatch.setattr("quicknotes.cloud.Nextcloud.append", conflict)
+    monkeypatch.setattr("quicknotes.core.cloud.Nextcloud.append", conflict)
     remote.set_target("Başka.md")
     write(remote, "korunacak")
     assert remote.isVisible() and remote.editor.toPlainText() == "korunacak"
@@ -391,13 +389,13 @@ def test_offline_entries_wait_and_are_sent_later(remote, monkeypatch):
     def offline(*args, **kwargs):
         raise Offline("x")
 
-    monkeypatch.setattr("quicknotes.cloud.Nextcloud.append", offline)
+    monkeypatch.setattr("quicknotes.core.cloud.Nextcloud.append", offline)
     write(remote, "bir")
     write(remote, "iki")
     assert not remote.isVisible() and not remote.editor.toPlainText()
     assert remote.pending() == 2 and remote.retry.isActive() and not remote.can_undo()
     monkeypatch.setattr(
-        "quicknotes.cloud.Nextcloud.append",
+        "quicknotes.core.cloud.Nextcloud.append",
         lambda self, name, text, **kwargs: sent.append((name, text)),
     )
     remote.send_pending()
@@ -415,7 +413,7 @@ def test_background_sending_never_blocks_typing(remote, monkeypatch):
             gate.wait(5)
         sent.append(text)
 
-    monkeypatch.setattr("quicknotes.cloud.Nextcloud.append", append)
+    monkeypatch.setattr("quicknotes.core.cloud.Nextcloud.append", append)
     remote.outbox.add(remote.config, "A.md", "eski")
     remote.send_pending()
     QTest.keyClicks(remote.editor, "yeni")
@@ -454,7 +452,7 @@ def test_stuck_entry_does_not_hold_back_new_ones(remote, monkeypatch):
         if name == "Kilitli.md":
             raise CloudError("locked", rejected=True)
 
-    monkeypatch.setattr("quicknotes.cloud.Nextcloud.append", append)
+    monkeypatch.setattr("quicknotes.core.cloud.Nextcloud.append", append)
     write(remote, "yeni")
     assert not remote.isVisible() and remote.pending() == 1
     remote.take_back()
@@ -495,7 +493,7 @@ def test_command_line():
 CLIENT = """
 import json, sys
 from pathlib import Path
-from quicknotes.instance import claim, send
+from quicknotes.system.instance import claim, send
 assert "PySide6.QtWidgets" not in sys.modules
 data = Path(sys.argv[1])
 assert claim(data) is None
@@ -535,7 +533,7 @@ def test_second_launch_sends_its_command(app, window, monkeypatch):
     assert "Undo the last save" in [action.text() for action in resident.menu.actions()]
     resident.tray.hide()
     server.close()
-    monkeypatch.setattr("quicknotes.instance.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("quicknotes.system.instance.time.sleep", lambda seconds: None)
     with pytest.raises(OSError):
         send(window.data, {"do": "show"})
     lock.unlock()

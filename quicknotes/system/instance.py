@@ -12,8 +12,8 @@ from pathlib import Path
 from PySide6.QtCore import QLockFile
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
-from . import __version__
-from .i18n import _
+from .. import __version__
+from ..core.i18n import _
 
 MAX_MESSAGE = 1024 * 1024
 

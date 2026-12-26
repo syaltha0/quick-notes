@@ -4,7 +4,7 @@ from PySide6.QtCore import QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate
 
-from .i18n import _
+from ..core.i18n import _
 from .style import icon
 
 NAME = Qt.ItemDataRole.UserRole

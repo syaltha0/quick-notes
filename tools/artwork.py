@@ -14,10 +14,10 @@ from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath
 from PySide6.QtWidgets import QApplication, QWidget
 
-from quicknotes import i18n
-from quicknotes.storage import Options
-from quicknotes.style import logo, mark_svg
-from quicknotes.window import NoteWindow
+from quicknotes.core import i18n
+from quicknotes.core.options import Options
+from quicknotes.ui.style import logo, mark_svg
+from quicknotes.ui.window import NoteWindow
 
 ASSETS = Path("assets")
 SCALE = 2

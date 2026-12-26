@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 
 from .cloud import CloudError, Nextcloud, Offline
-from .storage import Options, atomic_write, read_json
+from .files import atomic_write, read_json
+from .options import Options
 
 
 class Outbox:

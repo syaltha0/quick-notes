@@ -7,7 +7,7 @@ import PyInstaller.__main__
 from PySide6.QtWidgets import QApplication
 
 from quicknotes import __version__
-from quicknotes.style import logo
+from quicknotes.ui.style import logo
 
 # Shipped by the Qt hooks but never loaded by this app. The software OpenGL library alone is 20 MB.
 UNUSED = (

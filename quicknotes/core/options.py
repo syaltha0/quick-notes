@@ -1,0 +1,118 @@
+"""The user's preferences. They never live in the synchronized folder."""
+
+import json
+from dataclasses import asdict, dataclass, fields, replace
+from pathlib import Path
+
+from .files import atomic_write
+from .i18n import N_, _
+from .names import note_name
+
+# Settings store language-neutral identifiers. The labels are translated when shown.
+CHOICES: dict[str, dict[str, str]] = {
+    "language": {"system": N_("System"), "tr": "Türkçe", "en": "English"},
+    "position": {
+        "center": N_("Center"),
+        "top": N_("Top"),
+        "corner": N_("Bottom right"),
+        "cursor": N_("Near the pointer"),
+        "last": N_("Where I left it"),
+    },
+    "stamp": {"off": N_("Off"), "time": N_("Time"), "datetime": N_("Date and time")},
+    "stamp_place": {"above": N_("Own line"), "inline": N_("Same line")},
+    "date_format": {"dmy": "%d.%m.%Y", "ymd": "%Y-%m-%d", "mdy": "%m/%d/%Y"},
+    "entry": {"plain": N_("Plain"), "bullet": N_("Bullet"), "task": N_("Checkbox")},
+    "gap": {"blank": N_("Blank line"), "none": N_("None"), "rule": N_("Divider")},
+    "insert": {"end": N_("End"), "start": N_("Beginning")},
+}
+
+
+RANGES = {
+    "size": (10, 40),
+    "width": (360, 1200),
+    "lines": (2, 16),
+    "corners": (0, 28),
+    "opacity": (60, 100),
+    "scale": (75, 250),
+}
+
+
+@dataclass(frozen=True)
+class Options:
+    folder: str
+    language: str = "system"
+    hotkey: str = "Ctrl+Alt+N"
+    theme: str = "laurel"
+    accent: str = "auto"
+    family: str = ""
+    size: int = 14
+    width: int = 580
+    lines: int = 4
+    position: str = "center"
+    corners: int = 20
+    opacity: int = 100
+    scale: int = 100
+    animate: bool = True
+    hints: bool = True
+    enter: bool = True
+    drafts: bool = True
+    on_top: bool = True
+    hide_on_blur: bool = False
+    notify: bool = False
+    default_note: str = "Quick Notes.md"
+    stamp: str = "off"
+    stamp_place: str = "above"
+    date_format: str = "dmy"
+    clock12: bool = False
+    entry: str = "plain"
+    gap: str = "blank"
+    insert: str = "end"
+    remote: bool = False
+    server: str = ""
+    username: str = ""
+
+
+def default_folder() -> Path:
+    cloud = Path.home() / "Nextcloud"
+    if cloud.is_dir():
+        for name in ("Notlar", "Notes"):
+            if (cloud / name).is_dir():
+                return cloud / name
+        return cloud / "Notes"
+    return Path.home() / "Quick Notes"
+
+
+def default_options() -> Options:
+    return Options(str(default_folder()), default_note=_("Quick Notes") + ".md")
+
+
+def load_options(path: Path) -> Options:
+    """Keep every valid preference. One bad value must not cost the user the others."""
+    defaults = default_options()
+    if not path.exists():
+        return defaults
+    values = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(values, dict):
+        raise ValueError("settings.json is not an object")
+    valid = {}
+    for field in fields(defaults):
+        name, value = field.name, values.get(field.name)
+        if type(value) is not type(getattr(defaults, name)):
+            continue
+        if name in CHOICES and value not in CHOICES[name]:
+            continue
+        if name in RANGES and not RANGES[name][0] <= value <= RANGES[name][1]:
+            continue
+        valid[name] = value
+    config = Options(**(asdict(defaults) | valid))
+    if not Path(config.folder).is_absolute():
+        config = replace(config, folder=defaults.folder)
+    try:
+        note_name(config.default_note, remote=config.remote)
+    except ValueError:
+        config = replace(config, default_note=defaults.default_note)
+    return config
+
+
+def save_options(path: Path, config: Options) -> None:
+    atomic_write(path, json.dumps(asdict(config), ensure_ascii=False, indent=2))

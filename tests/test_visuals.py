@@ -5,10 +5,10 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 
-from quicknotes.picker import NotePicker
-from quicknotes.settings import Settings
-from quicknotes.storage import Options
-from quicknotes.window import NoteWindow
+from quicknotes.core.options import Options
+from quicknotes.ui.picker import NotePicker
+from quicknotes.ui.settings import Settings
+from quicknotes.ui.window import NoteWindow
 
 
 @pytest.fixture
@@ -155,7 +155,7 @@ def test_unicode_folder_and_empty_state(editor, app):
 
 
 def test_reader_error_can_retry_without_closing(picker, monkeypatch, app):
-    from quicknotes.components import FetchNotes
+    from quicknotes.ui.jobs import FetchNotes
 
     def succeed(self):
         self.finished.emit(["İş/Program.md"], "")

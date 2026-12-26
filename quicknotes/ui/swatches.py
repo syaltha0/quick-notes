@@ -12,10 +12,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .components import Panel
-from .i18n import _
-from .storage import Options
-from .style import ACCENT_NAMES, ACCENTS, THEME_NAMES, colors, icon
+from ..core.i18n import _
+from ..core.options import Options
+from .style import ACCENT_NAMES, ACCENTS, THEME_NAMES, active_colors, colors, icon
 
 
 class FontPreview(QLabel):
@@ -64,9 +63,7 @@ class Swatch(QRadioButton):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        panel = self.window()
-        assert isinstance(panel, Panel)
-        c = panel.last_colors
+        c = active_colors(self)
         if self.is_theme:
             self.draw_theme(p, c)
         else:

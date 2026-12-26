@@ -7,8 +7,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 
-from quicknotes import i18n, motion
-from quicknotes.storage import Options
+from quicknotes.core import i18n
+from quicknotes.core.options import Options
+from quicknotes.ui import motion
 
 
 @pytest.fixture(scope="session")

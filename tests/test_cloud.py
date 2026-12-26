@@ -4,9 +4,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from quicknotes.cloud import CloudError, Nextcloud, Offline, server_url
-from quicknotes.outbox import Outbox
-from quicknotes.storage import Options
+from quicknotes.core.cloud import CloudError, Nextcloud, Offline, server_url
+from quicknotes.core.options import Options
+from quicknotes.core.outbox import Outbox
 
 CONFIG = Options("", server="https://cloud.example.test/nextcloud/", username="demo", remote=True)
 NOTE = {"id": 12, "category": "Okul", "title": "Ders", "etag": "v3", "content": "ilk\n"}
@@ -84,7 +84,7 @@ def test_duplicate_names_block_only_that_note():
 
 @pytest.mark.parametrize("status", [302, 401, 412, 500])
 def test_https_does_not_retry_or_redirect(status):
-    with patch("quicknotes.cloud.http.client.HTTPSConnection") as connect:
+    with patch("quicknotes.core.cloud.http.client.HTTPSConnection") as connect:
         conn = connect.return_value
         conn.getresponse.return_value = Mock(status=status)
         with pytest.raises(CloudError) as exc:
@@ -98,7 +98,7 @@ def test_https_does_not_retry_or_redirect(status):
 
 
 def test_only_reads_count_as_offline():
-    with patch("quicknotes.cloud.http.client.HTTPSConnection") as connect:
+    with patch("quicknotes.core.cloud.http.client.HTTPSConnection") as connect:
         connect.return_value.request.side_effect = OSError
         with pytest.raises(Offline):
             client().request("GET", "")
@@ -110,7 +110,7 @@ def test_only_reads_count_as_offline():
 
 @pytest.fixture
 def outbox(tmp_path, monkeypatch):
-    monkeypatch.setattr("quicknotes.cloud.credential", lambda config: "fake")
+    monkeypatch.setattr("quicknotes.core.cloud.credential", lambda config: "fake")
     box = Outbox(tmp_path / "outbox.json")
     box.add(CONFIG, "A.md", "bir")
     box.add(CONFIG, "A.md", "iki")

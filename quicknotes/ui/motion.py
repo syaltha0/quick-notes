@@ -10,8 +10,8 @@ from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRectF, Qt, QVariantAn
 from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QApplication, QWidget
 
-from .desktop import reduced_motion
-from .storage import Options
+from ..core.options import Options
+from ..system.desktop import reduced_motion
 
 FAST = 110
 USUAL = 170

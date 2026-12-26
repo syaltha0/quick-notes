@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from quicknotes import i18n
-from quicknotes.storage import Options
-from quicknotes.style import ACCENTS, THEMES, colors, contrast
+from quicknotes.core import i18n
+from quicknotes.core.options import Options
+from quicknotes.ui.style import ACCENTS, THEMES, colors, contrast
 
-SOURCES = sorted((Path(__file__).parents[1] / "quicknotes").glob("*.py"))
+SOURCES = sorted((Path(__file__).parents[1] / "quicknotes").rglob("*.py"))
 
 
 def marked() -> set[str]:

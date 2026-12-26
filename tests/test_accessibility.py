@@ -6,11 +6,11 @@ from PySide6.QtGui import QAccessible
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QScrollArea, QWidget
 
-from quicknotes import i18n
-from quicknotes.picker import NotePicker
-from quicknotes.settings import Settings
-from quicknotes.storage import Options
-from quicknotes.window import NoteWindow
+from quicknotes.core import i18n
+from quicknotes.core.options import Options
+from quicknotes.ui.picker import NotePicker
+from quicknotes.ui.settings import Settings
+from quicknotes.ui.window import NoteWindow
 
 AREA = QRect(0, 0, 1280, 800)
 
