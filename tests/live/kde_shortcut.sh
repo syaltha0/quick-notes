@@ -5,6 +5,8 @@ set -eu
 pacman -Syu --noconfirm --needed dbus glib2 kwin kglobalacceld kservice kio noto-fonts procps-ng \
     >/dev/null
 pacman -U --noconfirm "$1/quick-notes-any.pkg.tar.zst" >/dev/null
+# The container does not grant what this file asks for.
+setcap -r /usr/bin/kwin_wayland
 useradd -m tester
 cat >/tmp/active.js <<'END'
 print("ACTIVE " + (workspace.activeWindow ? workspace.activeWindow.resourceClass : "nothing"));
