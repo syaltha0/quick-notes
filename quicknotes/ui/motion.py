@@ -18,7 +18,6 @@ USUAL = 170
 SLIDE = 12
 OUT = QEasingCurve.Type.OutCubic
 IN = QEasingCurve.Type.InCubic
-SPRING = QEasingCurve.Type.OutBack
 
 _active = False
 

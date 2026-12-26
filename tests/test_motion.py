@@ -14,13 +14,14 @@ from quicknotes.ui.toast import Toast
 from quicknotes.ui.window import NoteWindow
 
 SLOW = motion.USUAL * 3
+UNDO = ("Undo", lambda: None)
 
 
 @pytest.fixture
 def window(app, tmp_path):
     window = NoteWindow(Options(str(tmp_path)), tmp_path)
     yield window
-    window.timer.stop()
+    window.draft_timer.stop()
     window.hide()
     window.deleteLater()
     app.processEvents()
@@ -34,7 +35,7 @@ def test_opening_and_saving_ends_clean(app, moving, window):
     assert window.windowOpacity() == 1 and not motion.running(window, "float")
     window.editor.setPlainText("bir")
     window.save()
-    assert window.job and window.job.wait(3000)
+    assert window.saver.job and window.saver.job.wait(3000)
     app.processEvents()
     assert window.leaving and window.isVisible() and not window.editor.toPlainText()
     QTest.qWait(SLOW)
@@ -77,16 +78,16 @@ def test_controls_settle_on_the_last_choice(app, moving, window):
         dialog.show_section(section)
         QTest.qWait(15)
     for value in ("task", "plain", "bullet"):
-        dialog.entry.set_value(value)
+        dialog.entries.entry.set_value(value)
         QTest.qWait(15)
-    dialog.clock12.setChecked(True)
-    dialog.clock12.setChecked(False)
+    dialog.placement.on_top.setChecked(False)
+    dialog.placement.on_top.setChecked(True)
     for theme in ("plum", "sky", "night"):
-        dialog.theme.set_value(theme)
+        dialog.appearance.theme.set_value(theme)
     QTest.qWait(SLOW)
     assert dialog.glider.geometry() == dialog.nav.button(1).geometry()
-    assert dialog.entry.glider.geometry() == dialog.entry.group.button(1).geometry()
-    assert dialog.clock12.slide == 0 and dialog.last_colors.dark
+    assert dialog.entries.entry.glider.geometry() == dialog.entries.entry.group.button(1).geometry()
+    assert dialog.placement.on_top.slide == 1 and dialog.last_colors.dark
     assert not dialog.findChildren(motion.Cover)
     dialog.accept()
     dialog.reject()
@@ -110,7 +111,7 @@ def note(app):
 @pytest.mark.parametrize("size", [(320, 480), (1920, 1040)])
 def test_toast_fits_and_never_takes_the_focus(app, note, kind, size):
     title = "The running save could not be confirmed"
-    note.present(kind, title, "Çok uzun bir not adı " * 6, Options(""), can_undo=True)
+    note.present(kind, title, "Çok uzun bir not adı " * 6, Options(""), action=UNDO)
     assert note.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
     assert note.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
     area = QRect(50, 20, *size)
@@ -129,7 +130,7 @@ def test_toast_fits_and_never_takes_the_focus(app, note, kind, size):
 def test_toast_leaves_on_time_waits_for_the_pointer_and_acts(note, monkeypatch):
     monkeypatch.setitem(toast.SHOW_MS, "saved", 200)
     monkeypatch.setattr(note, "underMouse", lambda: True)
-    note.present("saved", "Saved", "Note", Options(""), can_undo=True)
+    note.present("saved", "Saved", "Note", Options(""), action=UNDO)
     QTest.qWait(500)
     assert note.isVisible()
     monkeypatch.setattr(note, "underMouse", lambda: False)
@@ -137,11 +138,10 @@ def test_toast_leaves_on_time_waits_for_the_pointer_and_acts(note, monkeypatch):
     assert not note.isVisible()
 
     acts = []
-    note.undo.connect(lambda: acts.append("undo"))
-    note.opened.connect(lambda: acts.append("open"))
-    note.present("saved", "Saved", "Note", Options(""), can_undo=True)
+    undo = ("Undo", lambda: acts.append("undo"))
+    note.present("saved", "Saved", "Note", Options(""), action=undo)
     note.action.click()
-    note.present("saved", "Saved", "Note", Options(""))
+    note.present("saved", "Saved", "Note", Options(""), opens=lambda: acts.append("open"))
     assert not note.action.isVisible()
     QTest.mouseClick(note, Qt.MouseButton.LeftButton)
     assert acts == ["undo", "open"] and not note.isVisible()

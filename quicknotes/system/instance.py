@@ -26,6 +26,8 @@ def parse(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--add", metavar="TEXT", help="save TEXT without opening the window")
     parser.add_argument("--note", metavar="NAME", default="", help="note that receives --add")
     parser.add_argument("--quit", action="store_true", help="close the running app")
+    # Used by a downloaded update to put itself in place of the installed version.
+    parser.add_argument("--finish-update", metavar="FOLDER", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
 

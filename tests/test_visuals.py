@@ -81,11 +81,12 @@ def test_list_thumb_has_an_inset_and_a_large_drag_target(picker):
 @pytest.mark.parametrize("name", ["default_note", "family", "position"])
 def test_popup_surfaces_follow_panel_instead_of_os(app, editor, name, theme):
     dialog = Settings(editor, editor.config, editor.apply_options)
-    dialog.theme.set_value(theme)
+    dialog.appearance.theme.set_value(theme)
     dialog.show_section({"default_note": 0, "family": 2, "position": 3}[name])
     dialog.show()
     app.processEvents()
-    box = getattr(dialog, name)
+    page = {"default_note": "notes", "family": "appearance", "position": "placement"}[name]
+    box = getattr(getattr(dialog, page), name)
     if name == "family" and not box.count():
         dialog.deleteLater()
         pytest.skip("This Qt backend has no font families")
@@ -95,6 +96,8 @@ def test_popup_surfaces_follow_panel_instead_of_os(app, editor, name, theme):
         app.processEvents()
         assert popup.isVisible()
         assert abs(popup.width() - box.width()) <= 1
+        # The list opens below the box and leaves it visible.
+        assert popup.y() > box.mapToGlobal(box.rect().bottomLeft()).y()
         image = popup.grab().toImage()
         y = round(3 * image.devicePixelRatio())
         expected = QColor(dialog.last_colors.paper)
@@ -114,7 +117,7 @@ def test_popup_tracks_active_choice_and_escape_cancels(app, editor):
     dialog = Settings(editor, config, editor.apply_options)
     dialog.show_section(3)
     dialog.show()
-    box = dialog.position
+    box = dialog.placement.position
     box.showPopup()
     app.processEvents()
     view = box.view()
@@ -175,18 +178,18 @@ def test_theme_keyboard_and_live_preview(editor, app):
     dialog.show_section(2)
     dialog.show()
     app.processEvents()
-    first = dialog.theme.group.checkedButton()
+    first = dialog.appearance.theme.group.checkedButton()
     assert first and first.text() == "Laurel"
     first.setFocus()
     QTest.keyClick(first, Qt.Key.Key_Right)
-    assert dialog.theme.value() == "paper"
+    assert dialog.appearance.theme.value() == "paper"
     assert dialog.last_colors.paper == "#fff8eb"
-    dialog.accent.set_value("coral")
-    assert "Coral" in dialog.accent_title.text()
-    dialog.theme.set_value("contrast")
-    assert not dialog.accent.isEnabled()
-    dialog.theme.set_value("rose")
-    assert dialog.accent.isEnabled()
+    dialog.appearance.accent.set_value("coral")
+    assert "Coral" in dialog.appearance.accent_title.text()
+    dialog.appearance.theme.set_value("contrast")
+    assert not dialog.appearance.accent.isEnabled()
+    dialog.appearance.theme.set_value("rose")
+    assert dialog.appearance.accent.isEnabled()
     assert dialog.options().accent == "coral"
     dialog.reject()
     dialog.deleteLater()

@@ -94,11 +94,18 @@ class ChoiceList(QListView):
             self.setCurrentIndex(index)
             self.scrollTo(index, QListView.ScrollHint.PositionAtCenter)
 
+    def leave_a_gap(self, popup):
+        """Keep the box itself visible, also when the list has to open upwards."""
+        top = self.box.mapToGlobal(self.box.rect().topLeft()).y()
+        below = popup.y() >= top
+        popup.move(popup.x(), popup.y() + (4 if below else -4))
+
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Type.Show and obj is self.window():
             # QFontComboBox reserves extra width for native font previews. Our
             # delegate uses a fixed sample column and elides long family names.
             obj.setFixedWidth(self.box.width())
+            self.leave_a_gap(obj)
         if event.type() == QEvent.Type.Paint and obj is self.window():
             c = self.panel.last_colors
             painter = QPainter(obj)

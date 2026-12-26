@@ -10,7 +10,7 @@ from pathlib import Path
 from .files import atomic_write
 from .i18n import _
 from .names import note_name
-from .options import CHOICES, Options
+from .options import DATE_PATTERNS, Options
 
 
 def prepare_folder(folder: Path) -> Path:
@@ -37,7 +37,7 @@ def stamp_text(config: Options, now: datetime) -> str:
         clock = now.strftime("%I:%M ").lstrip("0") + ("AM" if now.hour < 12 else "PM")
     if config.stamp == "time":
         return clock
-    return now.strftime(CHOICES["date_format"][config.date_format]) + " " + clock
+    return now.strftime(DATE_PATTERNS[config.date_format]) + " " + clock
 
 
 def format_entry(config: Options, text: str, now: datetime) -> str:

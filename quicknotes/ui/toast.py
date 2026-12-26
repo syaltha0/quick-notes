@@ -1,8 +1,9 @@
-"""The app's own notification: themed, never takes the focus, and can undo the save it reports."""
+"""The app's own notification: themed, never takes the focus, and offers one useful action."""
 
 import sys
+from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 
@@ -14,7 +15,7 @@ from .panel import Surface
 from .style import colors, icon, palette, sheet
 
 WIDTH = 340
-SHOW_MS = {"saved": 3500, "sent": 3500, "waiting": 6000, "error": 9000}
+SHOW_MS = {"saved": 3500, "sent": 3500, "waiting": 6000, "error": 9000, "update": 12000}
 
 
 def welcome() -> bool:
@@ -73,7 +74,9 @@ class Mark(QWidget):
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawPath(path)
         else:
-            icon("cloud" if self.kind == "waiting" else "close", tint).paint(p, QRect(9, 9, 18, 18))
+            icon({"waiting": "cloud", "update": "gift"}.get(self.kind, "close"), tint).paint(
+                p, QRect(9, 9, 18, 18)
+            )
         p.end()
 
 
@@ -102,9 +105,6 @@ class TimeLeft(QWidget):
 
 
 class Toast(QWidget):
-    opened = Signal()
-    undo = Signal()
-
     def __init__(self):
         super().__init__()
         self.setWindowFlags(
@@ -134,7 +134,9 @@ class Toast(QWidget):
         words.addWidget(self.text)
         words.addStretch()
         row.addLayout(words, 1)
-        self.action = button("", self.undo_clicked)
+        self.on_open: Callable[[], object] = lambda: None
+        self.on_action: Callable[[], object] = lambda: None
+        self.action = button("", self.act)
         self.action.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         row.addWidget(self.action, 0, Qt.AlignmentFlag.AlignVCenter)
         self.close_button = tool("", self.dismiss)
@@ -149,7 +151,20 @@ class Toast(QWidget):
         self.clock.timeout.connect(self.tick)
         self.total = self.left = 1
 
-    def present(self, kind: str, title: str, text: str, config: Options, *, can_undo=False):
+    def present(
+        self,
+        kind: str,
+        title: str,
+        text: str,
+        config: Options,
+        *,
+        opens: Callable[[], object] | None = None,
+        action: tuple[str, Callable[[], object]] | None = None,
+    ):
+        """Show a message. A click opens what it is about, the button does one more thing."""
+        self.on_open = opens or (lambda: None)
+        if action:
+            self.on_action = action[1]
         c = colors(config)
         self.setPalette(palette(c))
         self.setStyleSheet(
@@ -158,8 +173,8 @@ class Toast(QWidget):
         self.surface.set_look(c, min(config.corners, 18))
         self.title.setText(title)
         self.text.setText(text)
-        self.action.setText(_("Undo"))
-        self.action.setVisible(can_undo)
+        self.action.setText(action[0] if action else "")
+        self.action.setVisible(action is not None)
         self.close_button.setToolTip(_("Close"))
         self.close_button.setAccessibleName(_("Close"))
         self.close_button.setIcon(icon("close", c.muted))
@@ -213,14 +228,14 @@ class Toast(QWidget):
         self.clock.stop()
         motion.leave(self, self.hide, offset=QPoint(28, 0))
 
-    def undo_clicked(self):
+    def act(self):
         self.dismiss()
-        self.undo.emit()
+        self.on_action()
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(
             event.position().toPoint()
         ):
             self.dismiss()
-            self.opened.emit()
+            self.on_open()
         super().mouseReleaseEvent(event)

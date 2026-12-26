@@ -20,13 +20,16 @@ CHOICES: dict[str, dict[str, str]] = {
     },
     "stamp": {"off": N_("Off"), "time": N_("Time"), "datetime": N_("Date and time")},
     "stamp_place": {"above": N_("Own line"), "inline": N_("Same line")},
-    "date_format": {"dmy": "%d.%m.%Y", "ymd": "%Y-%m-%d", "mdy": "%m/%d/%Y"},
+    "date_format": {
+        "dmy": N_("Day.Month.Year"),
+        "ymd": N_("Year-Month-Day"),
+        "mdy": N_("Month/Day/Year"),
+    },
     "entry": {"plain": N_("Plain"), "bullet": N_("Bullet"), "task": N_("Checkbox")},
     "gap": {"blank": N_("Blank line"), "none": N_("None"), "rule": N_("Divider")},
     "insert": {"end": N_("End"), "start": N_("Beginning")},
 }
-
-
+DATE_PATTERNS = {"dmy": "%d.%m.%Y", "ymd": "%Y-%m-%d", "mdy": "%m/%d/%Y"}
 RANGES = {
     "size": (10, 40),
     "width": (360, 1200),
@@ -56,6 +59,7 @@ class Options:
     hints: bool = True
     enter: bool = True
     drafts: bool = True
+    updates: bool = True
     on_top: bool = True
     hide_on_blur: bool = False
     notify: bool = False

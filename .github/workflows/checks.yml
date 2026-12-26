@@ -43,7 +43,7 @@ jobs:
       - name: Build the Windows package
         if: runner.os == 'Windows' && matrix.python == '3.14'
         run: |
-          uv run build_windows.py
+          uv run tools/build_windows.py
           dist\QuickNotes\QuickNotes.exe --quit
 
   arch:
@@ -64,7 +64,7 @@ jobs:
         run: |
           useradd -m tester
           chown -R tester .
-          su tester -c 'sh tests/linux_smoke.sh'
+          su tester -c 'sh tests/live/linux_smoke.sh'
       - name: Draw every window with the fonts of this system
         run: QT_QPA_PLATFORM=offscreen python tools/screens.py screens 1920x1080 683x384 320x480
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -106,7 +106,7 @@ jobs:
           occ app:install notes
           docker cp proxy:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/root.crt"
       - name: Read, write, undo and queue against the server
-        run: SSL_CERT_FILE="$RUNNER_TEMP/root.crt" uv run python -m tests.nextcloud_live
+        run: SSL_CERT_FILE="$RUNNER_TEMP/root.crt" uv run python -m tests.live.nextcloud
       - name: Show the server log
         if: failure()
         run: docker logs --tail 60 nextcloud; docker logs --tail 40 proxy

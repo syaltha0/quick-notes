@@ -1,0 +1,230 @@
+"""Where notes are kept: a folder or a Nextcloud account."""
+
+from pathlib import Path
+
+from PySide6.QtCore import QSize, Signal, Slot
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLineEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ...core.cloud import CloudError, server_url
+from ...core.i18n import N_, _, count_notes
+from ...core.names import note_name, note_names
+from ...core.options import Options, default_options
+from ..controls import Segments, announce, button, hint, label
+from ..jobs import FetchNotes
+from ..style import active_colors, icon
+from .page import Page
+
+
+class NotesPage(Page):
+    title = N_("Notes")
+    glyph = "folder"
+    # A connection test started or ended.
+    working = Signal(bool)
+    # The account works and its password is stored.
+    signed_in = Signal(object)
+
+    def build(self):
+        config = self.config
+        self.fetch: FetchNotes | None = None
+        self.mode = Segments(
+            {"local": _("Folder"), "remote": "Nextcloud API"},
+            "remote" if config.remote else "local",
+            _("Where notes are kept"),
+            cards=True,
+        )
+        for control in self.mode.group.buttons():
+            control.setIconSize(QSize(19, 19))
+            # Qt fixes the icon gap at 4px, so the visible text carries the extra space.
+            control.setAccessibleName(control.text())
+            control.setText(f" {control.text()}")
+        self.form.addRow(self.mode)
+        self.form.addRow(self.folder_part())
+        self.form.addRow(self.account_part())
+
+        self.default_note = QComboBox()
+        self.default_note.setEditable(True)
+        self.default_note.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.default_note.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.default_note.setEditText(config.default_note)
+        self.default_note.setAccessibleName(_("Default note"))
+        self.heading(_("Default note")).setBuddy(self.default_note)
+        self.form.addRow(self.default_note)
+        self.form.addRow(
+            hint(
+                _(
+                    "Pick a note or type a new name. "
+                    "Add {date} to the name to start a new note every day."
+                )
+            )
+        )
+        self.mode.changed.connect(self.change_mode)
+        self.path.editingFinished.connect(self.reload)
+        for control in (self.server, self.username, self.password):
+            control.textChanged.connect(self.connection.clear)
+        self.change_mode()
+
+    def folder_part(self) -> QWidget:
+        self.local = QWidget()
+        column = QVBoxLayout(self.local)
+        column.setContentsMargins(0, 5, 0, 0)
+        column.setSpacing(9)
+        top = QHBoxLayout()
+        top.addWidget(label(_("Notes folder"), "field"))
+        top.addStretch()
+        self.file_count = label("", "secondary")
+        top.addWidget(self.file_count)
+        column.addLayout(top)
+        self.path = QLineEdit(self.config.folder)
+        self.path.setAccessibleName(_("Notes folder"))
+        row = QHBoxLayout()
+        row.addWidget(self.path)
+        row.addWidget(button(_("Browse…"), self.browse))
+        column.addLayout(row)
+        column.addWidget(
+            hint(_("To sync your notes, pick a folder from Nextcloud or another cloud app."))
+        )
+        return self.local
+
+    def account_part(self) -> QWidget:
+        config = self.config
+        self.cloud = QWidget()
+        form = self.new_form(self.cloud)
+        self.server = QLineEdit(config.server)
+        self.server.setPlaceholderText("https://cloud.example.com")
+        self.username = QLineEdit(config.username)
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password.setPlaceholderText(_("Use the saved password") if config.server else "")
+        self.field(_("Server"), self.server, form)
+        self.field(_("Username"), self.username, form)
+        self.field(_("App password"), self.password, form)
+        form.addRow(
+            hint(
+                _(
+                    "Create an app password in Nextcloud under Personal settings → Security. "
+                    "It is kept in this device's password vault."
+                )
+            )
+        )
+        self.test = button(_("Test the connection"), self.probe)
+        self.left(self.test, form=form)
+        self.connection = hint("")
+        form.addRow(self.connection)
+        return self.cloud
+
+    def refresh(self):
+        c = active_colors(self)
+        for index, glyph in enumerate(("folder", "cloud")):
+            self.mode.group.button(index).setIcon(icon(glyph, c.accent))
+
+    def remote(self) -> bool:
+        return self.mode.value() == "remote"
+
+    def change_mode(self):
+        self.connection.clear()
+        self.local.setVisible(not self.remote())
+        self.cloud.setVisible(self.remote())
+        self.reload()
+
+    def reload(self):
+        folder = Path(self.path.text().strip())
+        self.path.setToolTip(str(folder))
+        names = note_names(folder) if not self.remote() and folder.is_absolute() else []
+        self.file_count.setText(count_notes(len(names)) if names else "")
+        self.fill_names(names)
+
+    def fill_names(self, names: list[str]):
+        current = self.default_note.currentText()
+        self.default_note.clear()
+        self.default_note.addItems(list(dict.fromkeys([default_options().default_note, *names])))
+        index = self.default_note.findText(current)
+        self.default_note.setCurrentIndex(index)
+        if index < 0:
+            self.default_note.setEditText(current)
+
+    def browse(self):
+        path = QFileDialog.getExistingDirectory(self, _("Notes folder"), self.path.text())
+        if path:
+            self.path.setText(path)
+            self.reload()
+
+    def changes(self):
+        remote = self.remote()
+        found = {
+            "remote": remote,
+            "default_note": note_name(self.default_note.currentText(), remote=remote),
+        }
+        if remote:
+            username = self.username.text().strip()
+            try:
+                server = server_url(self.server.text())
+            except CloudError as error:
+                raise ValueError(str(error)) from None
+            if not username:
+                raise ValueError(_("Enter your Nextcloud username."))
+            return found | {"server": server, "username": username}
+        folder = Path(self.path.text().strip()).expanduser()
+        if not folder.is_absolute():
+            raise ValueError(_("Enter the full path of the notes folder."))
+        return found | {"folder": str(folder)}
+
+    # Connecting
+
+    def needs_sign_in(self, config: Options) -> bool:
+        """A new account or password has to work once before it is stored."""
+        old = self.config
+        return config.remote and (
+            not old.remote
+            or bool(self.password.text())
+            or (config.server, config.username) != (old.server, old.username)
+        )
+
+    def probe(self):
+        try:
+            config = self.dialog.options()
+        except ValueError as error:
+            self.show_connection(str(error), error=True)
+            return
+        self.connect_account(config, remember=False)
+
+    def connect_account(self, config: Options, *, remember: bool):
+        if self.fetch:
+            return
+        self.show_connection(_("Connecting…"))
+        self.working.emit(True)
+        self.fetch = FetchNotes(config, self.password.text(), remember)
+        self.fetch.finished.connect(self.connected)
+        self.fetch.start()
+
+    def signing_in(self) -> bool:
+        return self.fetch is not None and self.fetch.remember
+
+    @Slot(list, str)
+    def connected(self, names, error):
+        job, self.fetch = self.fetch, None
+        self.working.emit(False)
+        if error:
+            self.show_connection(error, error=True)
+            return
+        self.show_connection(f"{_('Connected')} · {count_notes(len(names))}")
+        self.fill_names(names)
+        if job and job.remember:
+            self.signed_in.emit(job.config)
+
+    def show_connection(self, text, *, error=False):
+        c = active_colors(self)
+        self.connection.setStyleSheet(f"color: {c.warning if error else c.accent};")
+        self.connection.setText(text)
+        announce(self.connection, text)
+        if error:
+            self.dialog.show_page(self)
+            self.ensureWidgetVisible(self.connection)

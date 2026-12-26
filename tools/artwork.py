@@ -139,7 +139,7 @@ def main() -> None:
         banner(ASSETS / "social-preview.png", front, back, social=True)
         themes = ("paper", "sky", "rose", "forest", "plum", "contrast")
         gallery(ASSETS / "themes.png", [shot(theme, SHORT) for theme in themes])
-        window.timer.stop()
+        window.draft_timer.stop()
         window.hide()
 
 

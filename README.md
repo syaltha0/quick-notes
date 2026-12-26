@@ -18,6 +18,7 @@ Press **Ctrl+Alt+N**, type, press **Enter**. Your text is added to a Markdown no
 - Entries wait on your device while Nextcloud is offline
 - Optional time, bullets, checkboxes and daily notes
 - Themes, fonts, high contrast and interface scaling
+- Verified updates from this page, which you can turn off
 
 ![Themes](assets/themes.png)
 

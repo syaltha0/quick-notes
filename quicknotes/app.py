@@ -2,7 +2,7 @@
 
 import json
 import os
-import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import (
@@ -19,13 +19,16 @@ from .core import i18n
 from .core.i18n import _
 from .core.log import details, log
 from .core.options import default_options, load_options
+from .core.updates import clean, hand_over, start
 from .system.desktop import launch_args
 from .system.instance import MAX_MESSAGE, serve
+from .ui.settings import ABOUT
 from .ui.style import icon, logo
 from .ui.toast import Toast, welcome
 from .ui.window import NoteWindow
 
 RESTART = 77
+UPDATE = 78
 
 
 def load(path: Path):
@@ -54,11 +57,12 @@ class Resident(QObject):
         self.tray.activated.connect(self.clicked)
         self.tray.messageClicked.connect(window.reveal)
         self.toast = Toast()
-        self.toast.opened.connect(window.reveal)
-        self.toast.undo.connect(window.undo_save)
         window.notice.connect(self.notify)
         window.language_changed.connect(self.translate)
         window.restart.connect(lambda: app.exit(RESTART))
+        window.updater.found.connect(self.announce_update)
+        window.updater.ready.connect(self.leave_for_update)
+        window.updater.schedule(window.config.updates)
         server.newConnection.connect(self.accept)
         self.translate()
         self.fill_menu()
@@ -77,12 +81,18 @@ class Resident(QObject):
         menu.clear()
         menu.addAction(_("Quick note"), window.reveal)
         menu.addAction(_("Open notes"), window.open_folder)
-        menu.addAction(_("Undo the last save"), window.undo_save).setEnabled(window.can_undo())
-        waiting = window.pending()
+        menu.addAction(_("Undo the last save"), window.undo_save).setEnabled(
+            window.saver.can_undo()
+        )
+        waiting = window.saver.pending()
         if waiting:
             text = _("Send waiting entries ({count})").format(count=waiting)
-            menu.addAction(text, lambda: window.send_pending(report=True))
+            menu.addAction(text, window.send_waiting)
         menu.addSeparator()
+        release = window.updater.release
+        if release:
+            text = _("Update to {version}").format(version=release.version)
+            menu.addAction(text, self.update_now)
         menu.addAction(_("Settings…"), window.settings)
         menu.addAction(_("Quit"), window.quit)
 
@@ -98,8 +108,31 @@ class Resident(QObject):
             # Wayland places no windows for apps, and Windows holds messages back during games.
             self.tray.showMessage(title, text, self.app.windowIcon(), 4000)
             return
-        undo = kind == "saved" and self.window.can_undo()
-        self.toast.present(kind, title, text, self.window.config, can_undo=undo)
+        action = None
+        if kind == "saved" and self.window.saver.can_undo():
+            action = (_("Undo"), self.window.undo_save)
+        elif kind == "update":
+            action = (_("Update"), self.update_now)
+        opens = self.show_about if kind == "update" else self.window.reveal
+        self.toast.present(kind, title, text, self.window.config, opens=opens, action=action)
+
+    def announce_update(self, version):
+        text = _("Version {version} is ready to install.").format(version=version)
+        self.notify("update", _("Update available"), text)
+
+    def show_about(self):
+        QTimer.singleShot(0, lambda: self.window.settings(ABOUT))
+
+    def update_now(self):
+        self.window.updater.install()
+        if self.window.updater.can_install():
+            self.show_about()
+
+    def leave_for_update(self):
+        if self.window.text_is_safe() and not self.window.saver.busy():
+            self.app.exit(UPDATE)
+        else:
+            self.window.updater.enter("failed", _("Save this text first"))
 
     def accept(self):
         while self.server.hasPendingConnections():
@@ -133,13 +166,18 @@ class Resident(QObject):
             self.window.quit()
         elif action == "add" and isinstance(command.get("text"), str):
             try:
-                self.window.add(command["text"], str(command.get("note") or ""))
+                self.window.saver.add(command["text"], str(command.get("note") or ""))
             except ValueError as error:
                 self.notify("error", _("The note was not saved"), str(error))
 
 
-def run(argv: list[str], data: Path, command: dict[str, str] | None) -> int:
-    """Run until the user quits. The caller holds the instance lock."""
+def run(
+    argv: list[str], data: Path, command: dict[str, str] | None
+) -> tuple[int, Callable[[], None] | None]:
+    """Run until the user quits. The caller holds the instance lock.
+
+    Returns the exit code and what to do once the lock is free, such as starting again.
+    """
     problem = ""
     damaged = False
     config = default_options()
@@ -166,7 +204,7 @@ def run(argv: list[str], data: Path, command: dict[str, str] | None) -> int:
     except OSError as error:
         log.exception("Start failed")
         QMessageBox.critical(None, _("Quick Notes could not start"), f"{error}\n\n{data}")
-        return 1
+        return 1, None
 
     log.info("Started\n%s", details(config))
     resident = Resident(app, window, server)
@@ -188,6 +226,7 @@ def run(argv: list[str], data: Path, command: dict[str, str] | None) -> int:
     if command:
         # Settings opens its own event loop. Inside the main one, quitting ends both.
         QTimer.singleShot(0, lambda: resident.execute(command))
+    QTimer.singleShot(30_000, lambda: clean(data))
     code = app.exec()
     log.info("Stopped (%s)", code)
     window.write_draft()
@@ -197,9 +236,13 @@ def run(argv: list[str], data: Path, command: dict[str, str] | None) -> int:
     server.close()
     icon.cache_clear()
     logo.cache_clear()
-    return code
+    ready = window.updater.folder
+    if code == RESTART:
+        return 0, relaunch
+    if code == UPDATE and ready:
+        return 0, lambda: hand_over(ready)
+    return code, None
 
 
 def relaunch() -> None:
-    environment = {k: v for k, v in os.environ.items() if k != "QT_SCALE_FACTOR"}
-    subprocess.Popen([*launch_args(), "--settings"], env=environment, close_fds=True)
+    start([*launch_args(), "--settings"], Path.cwd())

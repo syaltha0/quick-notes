@@ -67,8 +67,8 @@ THEME_NAMES = {
     "forest": N_("Forest"),
     "plum": N_("Plum"),
     "black": N_("Black"),
-    "contrast": N_("High contrast, dark"),
-    "contrast-light": N_("High contrast, light"),
+    "contrast": N_("Dark contrast"),
+    "contrast-light": N_("Light contrast"),
     "system": N_("Match the system"),
 }
 ACCENTS = {
@@ -174,6 +174,12 @@ PATHS = {
     "keyboard": "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z "
     "M7 10v.01M11 10v.01M15 10v.01M17.500 10v.01M8 14h8",
     "person": "M14 4.500a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z M4 9c5 1.500 11 1.500 16 0M10 10v5l-2 6M14 10v5l2 6",
+    "info": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 11v5M12 8v.01",
+    "code": "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16",
+    "scale": "M12 4v16M7 20h10M5 7h14M5 7l-3 7a3.200 3.200 0 0 0 6 0ZM19 7l-3 7a3.200 3.200 0 0 0 6 0Z",
+    "list": "M8 6h12M8 12h12M8 18h12M4 6v.01M4 12v.01M4 18v.01",
+    "bug": "M8 9a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0ZM12 10v8M4 8l4 2M20 8l-4 2M3 14h5M16 14h5M5 20l4-3M19 20l-4-3M9 3l1.500 2M15 3l-1.500 2",
+    "gift": "M4 11h16v9H4ZM3 7h18v4H3ZM12 7v13M12 7c-5 0-5-5-2-4 1.500.5 2 4 2 4Zm0 0c5 0 5-5 2-4-1.500.5-2 4-2 4Z",
     "undo": "M4 9h10a5 5 0 0 1 0 10H9M8 5L4 9l4 4",
 }
 
@@ -294,13 +300,15 @@ def sheet(c: Colors) -> str:
     QPushButton#nav:hover {{ background: transparent; color: {c.accent}; }}
     QPushButton#nav:checked {{ color: {c.accent}; font-weight: 600; }}
     QPushButton#nav:focus {{ border: 2px solid {c.accent}; }}
-    QFrame#destinations {{ border: 0; background: transparent; }}
-    QPushButton#destination {{ background: {c.paper}; color: {c.ink}; padding: 10px 3px;
+    QFrame#cards {{ border: 0; background: transparent; }}
+    QPushButton#card {{ background: {c.paper}; color: {c.ink}; padding: 10px 3px;
         border: 1px solid {c.line}; border-radius: 10px; font-weight: 500; }}
-    QPushButton#destination:hover {{ border-color: {c.muted}; }}
-    QPushButton#destination:checked {{ color: {c.accent}; background: {c.soft};
+    QPushButton#card:hover {{ border-color: {c.muted}; }}
+    QPushButton#card:checked {{ color: {c.accent}; background: {c.soft};
         border: 1px solid {c.accent}; font-weight: 600; }}
-    QPushButton#destination:focus {{ border: 2px solid {c.accent}; padding: 9px 2px; }}
+    QPushButton#card:focus {{ border: 2px solid {c.accent}; padding: 9px 2px; }}
+    QPushButton#link {{ background: transparent; color: {c.accent}; padding: 4px 8px 4px 0; border-radius: 7px; }}
+    QPushButton#link:hover {{ background: {c.soft}; }}
     QLabel#heading {{ font-weight: 600; font-size: 20px; }}
     QLabel#field {{ font-weight: 600; color: {c.accent}; }}
     QLabel#sample {{ background: {c.soft}; border-radius: 10px; padding: 10px 12px; font-size: 13px; }}
@@ -335,6 +343,8 @@ def sheet(c: Colors) -> str:
     QLineEdit, QSpinBox, QComboBox {{ border: 1px solid {c.line}; border-radius: 6px;
         padding: 6px; background: {c.paper}; color: {c.ink}; min-height: 20px; }}
     QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid {c.accent}; }}
+    /* Zero opens the list below the box instead of over it. */
+    QComboBox {{ combobox-popup: 0; }}
     QComboBox::drop-down {{ border: 0; width: 26px; }}
     QSpinBox::up-button, QSpinBox::down-button {{ border: 0; width: 20px; }}
     QMenu {{ border: 1px solid {c.line}; padding: 5px; }}

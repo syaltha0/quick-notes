@@ -221,19 +221,19 @@ class Segments(QFrame):
         self, options: dict[str, str], current: str, name: str = "", *, cards: bool = False
     ):
         super().__init__()
-        self.setObjectName("segments")
+        self.setObjectName("cards" if cards else "segments")
         self.setAccessibleName(name)
         self.keys = list(options)
         self.group = QButtonGroup(self)
         self.row = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
-        self.row.setContentsMargins(4, 4, 4, 4)
-        self.row.setSpacing(3)
+        self.row.setContentsMargins(*([0] * 4 if cards else [4] * 4))
+        self.row.setSpacing(10 if cards else 3)
         for i, text in enumerate(options.values()):
             control = QPushButton(_(text))
             control.setAutoDefault(False)
             control.setCheckable(True)
             control.setCursor(Qt.CursorShape.PointingHandCursor)
-            control.setObjectName("segment")
+            control.setObjectName("card" if cards else "segment")
             if name:
                 control.setAccessibleDescription(name)
             control.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)

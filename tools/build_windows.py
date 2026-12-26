@@ -1,7 +1,12 @@
-"""Run with uv run build_windows.py from the repository root."""
+"""Build the Windows program folder. Run from the repository root:
+
+uv run tools/build_windows.py [destination]
+"""
 
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import PyInstaller.__main__
 from PySide6.QtWidgets import QApplication

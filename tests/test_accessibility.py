@@ -22,7 +22,7 @@ def window(app, tmp_path):
     window.reveal()
     app.processEvents()
     yield window
-    window.timer.stop()
+    window.draft_timer.stop()
     window.hide()
     window.deleteLater()
     app.processEvents()
@@ -85,7 +85,7 @@ def test_tab_reaches_every_control_and_each_has_a_name(app, window, language):
     dialog = Settings(window, window.config, window.apply_options)
     dialog.show()
     dialog.activateWindow()
-    dialog.stamp.set_value("datetime")
+    dialog.entries.stamp.set_value("datetime")
     for section in range(dialog.pages.count()):
         dialog.show_section(section)
         dialog.nav.button(section).setFocus()
@@ -103,7 +103,7 @@ def test_focus_is_visible_on_every_control(app, window):
     dialog = Settings(window, window.config, window.apply_options)
     dialog.show()
     dialog.activateWindow()
-    dialog.stamp.set_value("datetime")
+    dialog.entries.stamp.set_value("datetime")
     for section in range(dialog.pages.count()):
         dialog.show_section(section)
         dialog.nav.button(section).setFocus()
@@ -128,12 +128,12 @@ def test_sections_work_with_arrow_keys(app, window):
     for expected in (1, 2, 3):
         press(Qt.Key.Key_Down)
         assert dialog.pages.currentIndex() == expected
-    dialog.entry.group.button(0).setFocus()
+    dialog.entries.entry.group.button(0).setFocus()
     dialog.show_section(1)
     app.processEvents()
-    dialog.entry.group.button(0).setFocus()
+    dialog.entries.entry.group.button(0).setFocus()
     press(Qt.Key.Key_Right)
-    assert dialog.entry.value() == "bullet" and "- Buy milk" in dialog.sample.text()
+    assert dialog.entries.entry.value() == "bullet" and "- Buy milk" in dialog.entries.sample.text()
     dialog.reject()
 
 
@@ -143,7 +143,7 @@ def test_long_pages_scroll_from_the_keyboard(app, window):
     dialog.fit(QRect(0, 0, 640, 360))
     dialog.activateWindow()
     dialog.show_section(5)
-    dialog.enter.group.button(0).setFocus()
+    dialog.shortcuts.enter.group.button(0).setFocus()
     app.processEvents()
     press(Qt.Key.Key_PageDown)
     page = dialog.pages.currentWidget()

@@ -11,6 +11,11 @@ from quicknotes.system.instance import claim, message, parse, send
 
 def main(argv: list[str]) -> int:
     args = parse(argv[1:])
+    if args.finish_update:
+        from quicknotes.core.updates import finish
+
+        finish(Path(args.finish_update))
+        return 0
     command = message(args)
     i18n.set_language("system")
     QCoreApplication.setApplicationName("Quick Notes")
@@ -35,16 +40,15 @@ def main(argv: list[str]) -> int:
         del app
         return 1
 
-    from quicknotes.app import RESTART, relaunch, run
+    from quicknotes.app import run
     from quicknotes.core import log
 
     log.start(data)
-    code = run(argv, data, command)
+    code, follow_up = run(argv, data, command)
     log.stop()
     lock.unlock()
-    if code == RESTART:
-        relaunch()
-        return 0
+    if follow_up:
+        follow_up()
     return code
 
 

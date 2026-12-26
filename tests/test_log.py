@@ -26,7 +26,7 @@ def test_log_has_no_note_text_name_or_home_folder(app, tmp_path, logfile, monkey
     window.set_target("Secret title.md")
     window.editor.setPlainText("secret text")
     window.save()
-    assert window.job and window.job.wait(3000)
+    assert window.saver.job and window.saver.job.wait(3000)
     app.processEvents()
     log.log.error("Broken path %s and %r", folder, str(folder))
     try:
@@ -38,12 +38,12 @@ def test_log_has_no_note_text_name_or_home_folder(app, tmp_path, logfile, monkey
     assert "ecret" not in text and "ada" not in text and text.count("~") >= 2
 
     dialog = Settings(window, window.config, window.apply_options)
-    dialog.copy_report()
+    dialog.about.copy_report()
     copied = QApplication.clipboard().text()
     assert copied.startswith("Quick Notes ") and "Screens:" in copied and "boom" in copied
     assert str(folder) not in copied
     dialog.reject()
-    window.timer.stop()
+    window.draft_timer.stop()
     window.hide()
     window.deleteLater()
 

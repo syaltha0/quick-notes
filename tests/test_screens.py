@@ -97,7 +97,7 @@ def test_everything_fits(app, notes, screen, language):
     picker.reject()
 
     dialog = Settings(window, window.config, window.apply_options)
-    dialog.stamp.set_value("datetime")
+    dialog.entries.stamp.set_value("datetime")
     show(dialog, app, area)
     for section in range(dialog.pages.count()):
         dialog.show_section(section)
@@ -106,7 +106,7 @@ def test_everything_fits(app, notes, screen, language):
         found += [f"settings {section} {p}" for p in problems(dialog)]
         assert dialog.pages.height() >= 90
     dialog.show_section(0)
-    dialog.mode.set_value("remote")
+    dialog.notes.mode.set_value("remote")
     dialog.fail(i18n._("Enter your Nextcloud username."))
     app.processEvents()
     app.processEvents()

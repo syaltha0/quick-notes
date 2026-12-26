@@ -45,7 +45,7 @@ def test_turkish_follows_the_house_style():
 
 def test_no_turkish_outside_the_translation_table():
     for path in SOURCES:
-        if path.name == "i18n.py":
+        if path.name == "turkish.py":
             continue
         text = path.read_text(encoding="utf-8")
         for allowed in ("Türkçe", "{yıl}", '"İ"', '"ı"'):
