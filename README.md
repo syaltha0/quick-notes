@@ -8,6 +8,7 @@ Windows ve CachyOS için Türkçe hızlı not kutusu. Bir kısayolla yazmaya ba�
 - **Ctrl+K** veya sol alttaki not adı, klasördeki notları listeler. Adı yazıp ok tuşları ve Enter ile seç. **Seçimi varsayılan yap** kapalıysa kayıt sonrası önceki varsayılana dönülür.
 - **Enter** kaydeder ve kutuyu gizler. **Shift+Enter** yeni satır açar. Ayarlardan kaydetme tuşunu **Ctrl+Enter** yapabilirsin. **Ctrl+S** de kaydeder.
 - **Esc** veya çarpı taslağı gizler. Sonraki açılışta yazmaya devam edebilirsin. Metni silip Esc ile boş taslağı kaldırabilirsin.
+- **Ayarlar → Genel → Notun başına ekle** her kaydın üstüne saati veya tarih ve saati yazar. Başlangıçta kapalıdır.
 - **Ctrl+,** ayarları açar. **Ctrl+O** yerel klasörü veya tarayıcıda Nextcloud Notes'u açar. **Ctrl+Q** uygulamadan çıkar. Tepsi simgesine sağ tıklayarak da bu işlemlere ulaşabilirsin.
 
 ## Masaüstü istemcisi olmadan Nextcloud

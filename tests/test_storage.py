@@ -1,9 +1,18 @@
 import json
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
-from quicknote.storage import Options, join_entry, load_options, note_names, save_note, save_options
+from quicknote.storage import (
+    Options,
+    join_entry,
+    load_options,
+    note_names,
+    save_note,
+    save_options,
+    stamped,
+)
 
 
 def test_utf8_and_append(tmp_path):
@@ -105,3 +114,16 @@ def test_concurrent_update_not_overwritten(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         save_note(config, "ikinci")
     assert path.read_bytes() == b"updated by sync"
+
+
+@pytest.mark.parametrize(
+    ("stamp", "expected"),
+    [
+        ("Kapalı", "\n- bir\n- iki"),
+        ("Saat", "09:05\n- bir\n- iki"),
+        ("Tarih ve saat", "03.02.2027 09:05\n- bir\n- iki"),
+    ],
+)
+def test_stamp_goes_above_the_entry(stamp, expected):
+    now = datetime(2027, 2, 3, 9, 5)
+    assert stamped("\n- bir\n- iki", stamp, now) == expected

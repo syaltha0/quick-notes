@@ -1,5 +1,6 @@
 import json
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
@@ -19,7 +20,15 @@ from .cloud import CloudError, Nextcloud, server_url
 from .components import card, hint, label, tool
 from .desktop import Hotkey, focus, set_startup, starts_at_login
 from .settings import NotePicker, Settings
-from .storage import Options, atomic_write, note_name, prepare_folder, save_note, save_options
+from .storage import (
+    Options,
+    atomic_write,
+    note_name,
+    prepare_folder,
+    save_note,
+    save_options,
+    stamped,
+)
 from .style import colors, icon, logo, palette, sheet
 
 
@@ -285,7 +294,8 @@ class NoteWindow(QWidget):
             self.editor.setFocus()
             return
         self.write_draft()
-        self.job = SaveJob(self.config, text, self.target)
+        entry = stamped(text, self.config.stamp, datetime.now())
+        self.job = SaveJob(self.config, entry, self.target)
         self.job.finished.connect(self.saved)
         self.editor.setReadOnly(True)
         self.status.setText("Kaydediliyor…")

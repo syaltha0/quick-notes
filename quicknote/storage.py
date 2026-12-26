@@ -6,10 +6,12 @@ import re
 import stat
 import tempfile
 from dataclasses import asdict, dataclass, fields
+from datetime import datetime
 from pathlib import Path
 
 DEFAULT_NOTE = "Hızlı Notlar.md"
 SUFFIXES = (".md", ".txt", ".markdown", ".note")
+STAMPS = {"Kapalı": "", "Saat": "%H:%M", "Tarih ve saat": "%d.%m.%Y %H:%M"}
 
 
 def default_folder() -> Path:
@@ -39,6 +41,7 @@ class Options:
     remote: bool = False
     server: str = ""
     username: str = ""
+    stamp: str = "Kapalı"
 
 
 def load_options(path: Path) -> Options:
@@ -59,6 +62,8 @@ def load_options(path: Path) -> Options:
     note_name(config.default_note, remote=config.remote)
     if not (10 <= config.size <= 32 and 440 <= config.width <= 960):
         raise ValueError("Yazı veya pencere boyutu geçersiz.")
+    if config.stamp not in STAMPS:
+        raise ValueError("Tarih ve saat seçeneği geçersiz.")
     return config
 
 
@@ -134,6 +139,13 @@ def note_names(folder: Path) -> list[str]:
             ):
                 names.append(path.relative_to(folder).as_posix())
     return sorted(names, key=str.casefold)
+
+
+def stamped(text: str, stamp: str, now: datetime) -> str:
+    """Put the time on its own line so lists and multi-line notes keep their layout."""
+    if not STAMPS[stamp]:
+        return text
+    return now.strftime(STAMPS[stamp]) + "\n" + re.sub(r"\A(?:[ \t]*\r?\n)+", "", text)
 
 
 def join_entry(previous: str, text: str) -> str:

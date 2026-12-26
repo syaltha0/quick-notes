@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from dataclasses import replace
 
 import pytest
@@ -107,6 +108,23 @@ def test_settings(window, monkeypatch):
     QTest.keyClick(window.editor, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
     wait_saved(window)
     assert not window.isVisible()
+
+
+def test_stamp_setting_reaches_the_note_but_not_the_draft(window, monkeypatch):
+    monkeypatch.setattr(window.hotkey, "bind", lambda key: None)
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.stamp.setCurrentIndex(2)
+    assert "Örnek" in dialog.stamp_hint.text()
+    dialog.submit()
+    assert load_options(window.data / "settings.json").stamp == "Tarih ve saat"
+    window.target = "Başka.md"
+    window.editor.setPlainText("süt al")
+    window.dismiss()
+    assert json.loads(window.draft.read_text(encoding="utf-8"))["text"] == "süt al"
+    window.save()
+    wait_saved(window)
+    text = (window.data / "notes" / "Başka.md").read_text(encoding="utf-8")
+    assert re.fullmatch(r"\d\d\.\d\d\.\d{4} \d\d:\d\d\nsüt al\n", text)
 
 
 def test_pick_once_or_persist(window):

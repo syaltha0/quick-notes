@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSize, Qt, Slot
@@ -27,7 +28,7 @@ from .cloud import CloudError, server_url
 from .components import FetchNotes, Panel, Segments, Switch, button, hint, label
 from .desktop import WINDOWS, starts_at_login
 from .notelist import NoteRow
-from .storage import DEFAULT_NOTE, Options, note_name, note_names
+from .storage import DEFAULT_NOTE, STAMPS, Options, note_name, note_names
 from .style import icon
 
 
@@ -350,7 +351,17 @@ class Settings(Panel):
         self.login = Switch("Oturum açıldığında arka planda başlat", starts_at_login())
         self.on_top = Switch("Not penceresini üstte tut", config.on_top)
         self.drafts = Switch("Taslağı bu cihazda sakla", config.drafts)
-        general.addRow(label("Başlangıç ve pencere", "field"))
+        general.addRow(label("Notun başına ekle", "field"))
+        self.stamp = Segments(list(STAMPS), list(STAMPS).index(config.stamp))
+        self.stamp.setAccessibleName("Notun başına ekle")
+        general.addRow(self.stamp)
+        self.stamp_hint = hint("")
+        general.addRow(self.stamp_hint)
+        self.stamp.changed.connect(self.show_stamp)
+        self.show_stamp()
+        startup = label("Başlangıç ve pencere", "field")
+        startup.setContentsMargins(0, 14, 0, 0)
+        general.addRow(startup)
         general.addRow(self.login)
         general.addRow(self.on_top)
         privacy = label("Gizlilik", "field")
@@ -377,6 +388,14 @@ class Settings(Panel):
         self.size_box.valueChanged.connect(self.refresh)
         self.fetch = None
         self.refresh()
+
+    def show_stamp(self):
+        pattern = STAMPS[list(STAMPS)[self.stamp.currentIndex()]]
+        self.stamp_hint.setText(
+            f"Metnin üstündeki satıra yazılır. Örnek: {datetime.now().strftime(pattern)}"
+            if pattern
+            else "Not, yazdığın gibi eklenir."
+        )
 
     def form_style(self, form):
         form.setContentsMargins(0, 0, 0, 0)
@@ -450,6 +469,7 @@ class Settings(Panel):
             drafts=self.drafts.isChecked(),
             on_top=self.on_top.isChecked(),
             enter=self.enter.currentIndex() == 0,
+            stamp=list(STAMPS)[self.stamp.currentIndex()],
             default_note=note_name(self.default_note.currentText(), remote=remote),
             remote=remote,
             server=server_url(self.server.text()) if remote else self.config.server,
