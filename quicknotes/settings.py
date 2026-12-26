@@ -24,11 +24,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __version__
+from . import __version__, motion
 from .appearance import FontPreview, Swatches
 from .choices import ChoiceList
 from .cloud import CloudError, server_url
-from .components import FetchNotes, Panel, Segments, Switch, announce, button, hint, label
+from .components import FetchNotes, Glider, Panel, Segments, Switch, announce, button, hint, label
 from .desktop import WINDOWS, starts_at_login
 from .i18n import N_, _, count_notes
 from .log import report
@@ -42,7 +42,7 @@ from .storage import (
     note_name,
     note_names,
 )
-from .style import ACCENT_NAMES, icon
+from .style import ACCENT_NAMES, colors, icon
 
 SHORTCUTS = [
     (N_("New line"), "Shift+Enter"),
@@ -117,10 +117,9 @@ class Settings(Panel):
             side.addWidget(entry)
             build(self.page())
         side.addStretch()
-        self.nav.idToggled.connect(
-            lambda i, checked: self.pages.setCurrentIndex(i) if checked else None
-        )
+        self.nav.idToggled.connect(lambda i, checked: self.turn_page(i) if checked else None)
         self.nav.button(0).setChecked(True)
+        self.glider = Glider(self.nav, raised=False)
         self.nav.idToggled.connect(self.color_nav)
 
         row = QHBoxLayout()
@@ -191,6 +190,7 @@ class Settings(Panel):
             {"local": _("Folder"), "remote": "Nextcloud API"},
             "remote" if config.remote else "local",
             _("Where notes are kept"),
+            cards=True,
         )
         self.mode.setObjectName("destinations")
         self.mode.row.setContentsMargins(0, 0, 0, 0)
@@ -371,7 +371,7 @@ class Settings(Panel):
             )
         )
         self.title(form, _("Motion and guidance"))
-        self.animate = Switch(_("Animate the note window"), config.animate)
+        self.animate = Switch(_("Animate the interface"), config.animate)
         self.show_hints = Switch(_("Show key reminders in the note window"), config.hints)
         form.addRow(self.animate)
         form.addRow(self.show_hints)
@@ -466,6 +466,11 @@ class Settings(Panel):
         for entry in self.nav.buttons():
             tint = c.accent if entry.isChecked() else c.muted
             entry.setIcon(icon(entry.property("glyph"), tint))
+
+    def turn_page(self, index: int):
+        layer = motion.cover(self.pages)
+        self.pages.setCurrentIndex(index)
+        motion.uncover(layer, 130)
 
     def show_section(self, index: int):
         self.nav.button(index).setChecked(True)
@@ -566,6 +571,9 @@ class Settings(Panel):
             accent=self.accent.value(),
             corners=self.corners.value(),
         )
+        # Only a new look is worth a fade. Moving a number has to stay immediate.
+        changed = colors(config) != self.last_colors
+        layer = motion.cover(self) if changed else None
         c = self.recolor(config)
         self.mode.group.button(0).setIcon(icon("folder", c.accent))
         self.mode.group.button(1).setIcon(icon("cloud", c.accent))
@@ -580,6 +588,10 @@ class Settings(Panel):
             f"font-size: {self.size_box.value()}pt; color: {c.accent}; "
             f"background: {c.soft}; border-radius: 12px;"
         )
+        picker = self.sender()
+        chosen = picker.group.checkedButton() if isinstance(picker, Swatches) else None
+        origin = chosen.mapTo(self, chosen.rect().center()) if chosen else None
+        motion.uncover(layer, 420, origin)
 
     def probe(self):
         self.connect_cloud(False)

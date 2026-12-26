@@ -26,7 +26,9 @@ def main(out: Path, sizes: list[str]) -> None:
             (notes / f"{name}.md").touch()
         for language, theme in (("tr", "laurel"), ("en", "night")):
             i18n.set_language(language)
-            config = Options(str(notes), theme=theme, default_note=i18n._("Quick Notes") + ".md")
+            config = Options(
+                str(notes), animate=False, theme=theme, default_note=i18n._("Quick Notes") + ".md"
+            )
             for size in sizes:
                 area = QRect(0, 0, *map(int, size.split("x")))
                 place = out / f"{language}-{size}"

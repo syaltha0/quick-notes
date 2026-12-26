@@ -7,7 +7,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 
-from quicknotes import i18n
+from quicknotes import i18n, motion
+from quicknotes.storage import Options
 
 
 @pytest.fixture(scope="session")
@@ -20,6 +21,21 @@ def app():
             QFontDatabase.addApplicationFont(os.path.join(os.environ["WINDIR"], "Fonts", filename))
     app.setStyle("Fusion")
     return app
+
+
+@pytest.fixture(autouse=True)
+def still(request, monkeypatch):
+    """Tests look at final states. Those about motion ask for the moving fixture."""
+    if "moving" not in request.fixturenames:
+        monkeypatch.setattr(motion, "reduced_motion", lambda: True)
+    motion.configure(Options(""))
+
+
+@pytest.fixture
+def moving(monkeypatch):
+    monkeypatch.setattr(motion, "reduced_motion", lambda: False)
+    motion.configure(Options(""))
+    assert motion.active()
 
 
 @pytest.fixture(autouse=True)

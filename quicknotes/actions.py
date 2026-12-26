@@ -1,9 +1,10 @@
 """Footer actions shared by local and remote capture."""
 
-from PySide6.QtCore import QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QPushButton, QSizePolicy
 
+from . import motion
 from .style import Colors, icon
 
 
@@ -14,6 +15,12 @@ class CaptureButton(QPushButton):
         self.ctrl = False
         self.compact = False
         self.caption = ""
+        self.warmth = 0.0
+        self.state = ""
+        self.angle = 0
+        # A save that takes a moment shows a turning arc instead of the key.
+        self.spinner = QTimer(self, interval=16)
+        self.spinner.timeout.connect(self.turn)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(
             QSizePolicy.Policy.Fixed if primary else QSizePolicy.Policy.Maximum,
@@ -39,6 +46,30 @@ class CaptureButton(QPushButton):
         self.compact = compact
         self.updateGeometry()
 
+    def set_state(self, state):
+        """Empty, "busy" while saving, or "done" once the entry is stored."""
+        self.state = state
+        self.angle = 0
+        if state == "busy" and motion.active():
+            self.spinner.start()
+        else:
+            self.spinner.stop()
+        self.update()
+
+    def turn(self):
+        self.angle = (self.angle + 7) % 360
+        self.update()
+
+    def warm(self, value):
+        self.warmth = value
+        self.update()
+
+    def event(self, event):
+        if event.type() in (QEvent.Type.Enter, QEvent.Type.Leave):
+            hot = float(event.type() == QEvent.Type.Enter)
+            motion.animate(self, "warm", self.warm, self.warmth, hot, ms=130)
+        return super().event(event)
+
     def label_font(self):
         font = QFont(self.font())
         font.setPixelSize(14 if self.primary else 13)
@@ -60,12 +91,13 @@ class CaptureButton(QPushButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         c = self.theme
         background = QColor(c.accent if self.primary else c.soft)
-        if self.underMouse() or self.isDown():
-            if self.primary:
-                background = background.lighter(108) if c.dark else background.darker(110)
-            elif not c.contrast:
-                background = QColor(c.line)
-        if not self.isEnabled():
+        hot = 1.0 if self.isDown() else self.warmth
+        if self.primary:
+            lifted = background.lighter(108) if c.dark else background.darker(110)
+            background = motion.blend(background, lifted, hot)
+        elif not c.contrast:
+            background = motion.blend(background, c.line, hot)
+        if not self.isEnabled() and not self.state:
             p.setOpacity(0.55)
         p.setBrush(background)
         p.setPen(QPen(QColor(c.line), 1) if c.contrast else Qt.PenStyle.NoPen)
@@ -81,7 +113,9 @@ class CaptureButton(QPushButton):
             p.drawText(
                 self.rect().adjusted(14, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, self.caption
             )
-            if not self.compact:
+            if self.state:
+                self.draw_state(p)
+            elif not self.compact:
                 self.draw_shortcut(p)
         else:
             self.glyph.paint(p, QRect(11, 10, 18, 18))
@@ -92,6 +126,24 @@ class CaptureButton(QPushButton):
             )
             p.drawText(text_area, Qt.AlignmentFlag.AlignVCenter, text)
         p.end()
+
+    def draw_state(self, p):
+        if self.compact:
+            return
+        center = QPointF(self.width() - 22, self.height() / 2)
+        pen = QPen(QColor(self.theme.button_ink), 2.2)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        if self.state == "busy":
+            arc = QRectF(center.x() - 7, center.y() - 7, 14, 14)
+            p.drawArc(arc, -self.angle * 16, 250 * 16)
+        else:
+            path = QPainterPath(center + QPointF(-6, 0.5))
+            path.lineTo(center + QPointF(-1.5, 5))
+            path.lineTo(center + QPointF(7, -4.5))
+            p.drawPath(path)
 
     def draw_shortcut(self, p):
         right = self.width() - 9

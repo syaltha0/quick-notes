@@ -1,6 +1,7 @@
 """Shared keyboard-accessible controls for the capture and settings windows."""
 
 from PySide6.QtCore import (
+    QEvent,
     QObject,
     QRect,
     QRectF,
@@ -34,8 +35,10 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
+    QWidget,
 )
 
+from . import motion
 from .cloud import CloudError, Nextcloud, credential
 from .i18n import _
 from .style import colors, icon, indicators, palette, sheet
@@ -53,6 +56,8 @@ class Paragraph(QLabel):
 
     def reserve(self):
         if self.wordWrap():
+            # Qt counts the old minimum in, so a shorter text would keep the old height.
+            self.setMinimumHeight(0)
             self.setMinimumHeight(self.heightForWidth(self.width()) if self.text() else 0)
 
     def setText(self, text):
@@ -174,10 +179,18 @@ class Switch(QCheckBox):
         super().__init__(text)
         self.setChecked(checked)
         self.keyboard_focus = False
+        self.slide = float(checked)
+        self.toggled.connect(
+            lambda on: motion.animate(self, "slide", self.slide_to, self.slide, float(on), ms=150)
+        )
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
+
+    def slide_to(self, value):
+        self.slide = value
+        self.update()
 
     def sizeHint(self):
         return QSize(
@@ -224,14 +237,15 @@ class Switch(QCheckBox):
             self.text(),
         )
         # Position and fill both change, so the state never depends on color alone.
-        on = self.isChecked()
-        p.setPen(QPen(QColor(c.accent if on else c.muted), 1.6))
-        p.setBrush(QColor(c.accent if on else c.paper))
+        on = self.slide
+        p.setPen(QPen(motion.blend(c.muted, c.accent, on), 1.6))
+        p.setBrush(motion.blend(c.paper, c.accent, on))
         p.drawRoundedRect(track.adjusted(0.8, 0.8, -0.8, -0.8), 10.2, 10.2)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(c.button_ink if on else c.muted))
-        thumb = 16 if on else 12
-        x = track.right() - 3 - thumb if on else track.x() + 5
+        p.setBrush(motion.blend(c.muted, c.button_ink, on))
+        thumb = 12 + 4 * on
+        start, end = track.x() + 5, track.right() - 3 - thumb
+        x = start + (end - start) * on
         p.drawEllipse(QRectF(x, track.y() + (22 - thumb) / 2, thumb, thumb))
         if self.hasFocus() and self.keyboard_focus:
             p.setPen(QPen(QColor(c.accent), 1.6))
@@ -240,12 +254,54 @@ class Switch(QCheckBox):
         p.end()
 
 
+class Glider(QWidget):
+    """The highlight behind the chosen button. It slides to the next choice."""
+
+    def __init__(self, group: QButtonGroup, *, raised: bool):
+        self.raised = raised
+        self.target = group.checkedButton() or group.buttons()[0]
+        super().__init__(self.target.parentWidget())
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        for control in group.buttons():
+            control.installEventFilter(self)
+        group.buttonToggled.connect(self.follow)
+        self.snap()
+        self.lower()
+
+    def snap(self):
+        motion.stop(self, "glide")
+        self.setGeometry(self.target.geometry())
+
+    def follow(self, control, checked):
+        if checked:
+            self.target = control
+            motion.animate(self, "glide", self.setGeometry, self.geometry(), control.geometry())
+
+    def eventFilter(self, obj, event):
+        if obj is self.target and event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
+            self.snap()
+        return False
+
+    def paintEvent(self, event):
+        panel = self.window()
+        assert isinstance(panel, Panel)
+        c = panel.last_colors
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(QColor(c.line), 1) if self.raised else Qt.PenStyle.NoPen)
+        p.setBrush(QColor(c.paper if self.raised else c.soft))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8)
+        p.end()
+
+
 class Segments(QFrame):
     """A row of exclusive choices. It becomes a column when the labels no longer fit."""
 
     changed = Signal(str)
 
-    def __init__(self, options: dict[str, str], current: str, name: str = ""):
+    def __init__(
+        self, options: dict[str, str], current: str, name: str = "", *, cards: bool = False
+    ):
         super().__init__()
         self.setObjectName("segments")
         self.setAccessibleName(name)
@@ -266,6 +322,8 @@ class Segments(QFrame):
             self.group.addButton(control, i)
             self.row.addWidget(control, 1)
         self.group.button(self.keys.index(current)).setChecked(True)
+        if not cards:
+            self.glider = Glider(self.group, raised=True)
         # Arrow keys toggle a button without clicking it.
         self.group.idToggled.connect(
             lambda i, checked: self.changed.emit(self.keys[i]) if checked else None
@@ -300,6 +358,7 @@ class Panel(QDialog):
         self.setAccessibleName(title)
         self.images = QTemporaryDir()
         self.wanted = QSize(width, height)
+        self.closing = False
         self.wayland = parent.wayland
         self.surface = Surface(self)
         self.root = self.surface.body
@@ -329,12 +388,21 @@ class Panel(QDialog):
             self.move(max(frame.left(), area.left()), max(frame.top(), area.top()))
 
     def refit(self):
+        motion.stop(self, "float")
+        if not self.wayland:
+            self.setWindowOpacity(1)
         self.fit(self.screen().availableGeometry())
 
     def showEvent(self, event):
         super().showEvent(event)
         display = self.screen()
         display.availableGeometryChanged.connect(self.refit, Qt.ConnectionType.UniqueConnection)
+        motion.enter(self)
+
+    def done(self, result):
+        if not self.closing:
+            self.closing = True
+            motion.leave(self, lambda: super(Panel, self).done(result))
 
     def recolor(self, config):
         c = colors(config)

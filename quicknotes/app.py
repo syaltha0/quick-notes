@@ -21,6 +21,7 @@ from .instance import MAX_MESSAGE, serve
 from .log import details, log
 from .storage import default_options, load_options
 from .style import icon, logo
+from .toast import Toast, welcome
 from .window import NoteWindow
 
 RESTART = 77
@@ -51,6 +52,9 @@ class Resident(QObject):
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self.clicked)
         self.tray.messageClicked.connect(window.reveal)
+        self.toast = Toast()
+        self.toast.opened.connect(window.reveal)
+        self.toast.undo.connect(window.undo_save)
         window.notice.connect(self.notify)
         window.language_changed.connect(self.translate)
         window.restart.connect(lambda: app.exit(RESTART))
@@ -88,8 +92,13 @@ class Resident(QObject):
         ):
             self.window.reveal()
 
-    def notify(self, title, text):
-        self.tray.showMessage(title, text, self.app.windowIcon(), 4000)
+    def notify(self, kind, title, text):
+        if self.window.wayland or not welcome():
+            # Wayland places no windows for apps, and Windows holds messages back during games.
+            self.tray.showMessage(title, text, self.app.windowIcon(), 4000)
+            return
+        undo = kind == "saved" and self.window.can_undo()
+        self.toast.present(kind, title, text, self.window.config, can_undo=undo)
 
     def accept(self):
         while self.server.hasPendingConnections():
@@ -125,7 +134,7 @@ class Resident(QObject):
             try:
                 self.window.add(command["text"], str(command.get("note") or ""))
             except ValueError as error:
-                self.notify(_("The note was not saved"), str(error))
+                self.notify("error", _("The note was not saved"), str(error))
 
 
 def run(argv: list[str], data: Path, command: dict[str, str] | None) -> int:
@@ -182,6 +191,8 @@ def run(argv: list[str], data: Path, command: dict[str, str] | None) -> int:
     log.info("Stopped (%s)", code)
     window.write_draft()
     resident.tray.hide()
+    resident.toast.clock.stop()
+    resident.toast.hide()
     server.close()
     icon.cache_clear()
     logo.cache_clear()

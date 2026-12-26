@@ -1,0 +1,159 @@
+"""Animations must end in the right state, also when they are interrupted."""
+
+from dataclasses import replace
+
+import pytest
+from layout import problems
+from PySide6.QtCore import QRect, Qt
+from PySide6.QtTest import QTest
+
+from quicknotes import motion, toast
+from quicknotes.settings import Settings
+from quicknotes.storage import Options
+from quicknotes.toast import Toast
+from quicknotes.window import NoteWindow
+
+SLOW = motion.USUAL * 3
+
+
+@pytest.fixture
+def window(app, tmp_path):
+    window = NoteWindow(Options(str(tmp_path)), tmp_path)
+    yield window
+    window.timer.stop()
+    window.hide()
+    window.deleteLater()
+    app.processEvents()
+
+
+def test_opening_and_saving_ends_clean(app, moving, window):
+    window.reveal()
+    assert motion.running(window, "float") and window.windowOpacity() < 0.5
+    QTest.qWait(SLOW)
+    place = window.pos()
+    assert window.windowOpacity() == 1 and not motion.running(window, "float")
+    window.editor.setPlainText("bir")
+    window.save()
+    assert window.job and window.job.wait(3000)
+    app.processEvents()
+    assert window.leaving and window.isVisible() and not window.editor.toPlainText()
+    QTest.qWait(SLOW)
+    assert not window.isVisible() and not window.leaving and window.layer is None
+    assert window.windowOpacity() == 1 and window.submit.state == ""
+    window.reveal()
+    QTest.qWait(SLOW)
+    assert window.pos() == place
+
+
+def test_opening_again_while_closing_keeps_the_window(moving, window):
+    window.reveal()
+    QTest.qWait(SLOW)
+    place = window.pos()
+    window.dismiss()
+    QTest.qWait(30)
+    window.reveal()
+    QTest.keyClicks(window.editor, "iki")
+    QTest.qWait(SLOW)
+    assert window.isVisible() and window.windowOpacity() == 1
+    assert window.pos() == place and window.editor.toPlainText() == "iki"
+
+
+def test_nothing_moves_when_animations_are_off(moving, window):
+    window.config = replace(window.config, animate=False)
+    window.restyle()
+    window.reveal()
+    assert window.windowOpacity() == 1 and not motion.running(window, "float")
+    window.save()
+    assert not motion.running(window, "float")
+    window.dismiss()
+    assert not window.isVisible()
+
+
+def test_controls_settle_on_the_last_choice(app, moving, window):
+    window.reveal()
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.show()
+    for section in (3, 1, 5, 1):
+        dialog.show_section(section)
+        QTest.qWait(15)
+    for value in ("task", "plain", "bullet"):
+        dialog.entry.set_value(value)
+        QTest.qWait(15)
+    dialog.clock12.setChecked(True)
+    dialog.clock12.setChecked(False)
+    for theme in ("plum", "sky", "night"):
+        dialog.theme.set_value(theme)
+    QTest.qWait(SLOW)
+    assert dialog.glider.geometry() == dialog.nav.button(1).geometry()
+    assert dialog.entry.glider.geometry() == dialog.entry.group.button(1).geometry()
+    assert dialog.clock12.slide == 0 and dialog.last_colors.dark
+    assert not dialog.findChildren(motion.Cover)
+    dialog.accept()
+    dialog.reject()
+    assert dialog.isVisible()
+    QTest.qWait(SLOW)
+    assert not dialog.isVisible() and dialog.result() == 1
+    dialog.deleteLater()
+
+
+@pytest.fixture
+def note(app):
+    note = Toast()
+    yield note
+    note.clock.stop()
+    note.hide()
+    note.deleteLater()
+    app.processEvents()
+
+
+@pytest.mark.parametrize("kind", toast.SHOW_MS)
+@pytest.mark.parametrize("size", [(320, 480), (1920, 1040)])
+def test_toast_fits_and_never_takes_the_focus(app, note, kind, size):
+    title = "The running save could not be confirmed"
+    note.present(kind, title, "Çok uzun bir not adı " * 6, Options(""), can_undo=True)
+    assert note.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+    assert note.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
+    area = QRect(50, 20, *size)
+    note.fit(area)
+    app.processEvents()
+    assert area.contains(note.geometry())
+    for text in (note.title, note.text):
+        assert text.height() >= text.heightForWidth(text.width())
+    assert not problems(note)
+    tall = note.height()
+    note.present(kind, "Saved", "Note", Options(""))
+    app.processEvents()
+    assert note.height() < tall and not problems(note)
+
+
+def test_toast_leaves_on_time_waits_for_the_pointer_and_acts(note, monkeypatch):
+    monkeypatch.setitem(toast.SHOW_MS, "saved", 200)
+    monkeypatch.setattr(note, "underMouse", lambda: True)
+    note.present("saved", "Saved", "Note", Options(""), can_undo=True)
+    QTest.qWait(500)
+    assert note.isVisible()
+    monkeypatch.setattr(note, "underMouse", lambda: False)
+    QTest.qWait(500)
+    assert not note.isVisible()
+
+    acts = []
+    note.undo.connect(lambda: acts.append("undo"))
+    note.opened.connect(lambda: acts.append("open"))
+    note.present("saved", "Saved", "Note", Options(""), can_undo=True)
+    note.action.click()
+    note.present("saved", "Saved", "Note", Options(""))
+    assert not note.action.isVisible()
+    QTest.mouseClick(note, Qt.MouseButton.LeftButton)
+    assert acts == ["undo", "open"] and not note.isVisible()
+
+
+def test_new_toast_replaces_a_leaving_one(moving, note):
+    note.present("saved", "Saved", "One", Options(""))
+    QTest.qWait(SLOW)
+    place = note.pos()
+    note.dismiss()
+    QTest.qWait(30)
+    note.present("saved", "Saved", "Two", Options(""))
+    QTest.qWait(SLOW)
+    assert note.isVisible() and note.windowOpacity() == 1 and note.pos() == place
+    assert note.text.text() == "Two"

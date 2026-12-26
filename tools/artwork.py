@@ -123,7 +123,7 @@ def main() -> None:
     i18n.set_language("en")
     with tempfile.TemporaryDirectory() as folder:
         notes = Path(folder) / "Notes"
-        config = Options(str(notes), default_note="Quick Notes.md", lines=3)
+        config = Options(str(notes), animate=False, default_note="Quick Notes.md", lines=3)
         window = NoteWindow(config, Path(folder))
 
         def shot(theme: str, text: str) -> QImage:

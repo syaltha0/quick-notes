@@ -16,6 +16,8 @@ The app is now called Quick Notes.
 - Six more themes, custom accent colors, and settings for corners, opacity, height and position.
 - Interface scaling from 75 % to 250 %, a light high-contrast theme and screen reader announcements.
 - Commands to add text, open the settings and quit.
+- Its own themed notification after a save, with an Undo button. It stays away during games and presentations.
+- Animations for windows, choices, switches and theme changes. One setting turns them off.
 - A local log without note text, and a problem report you can copy from Settings.
 
 ### Changed

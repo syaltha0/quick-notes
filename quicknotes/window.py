@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QPropertyAnimation, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QCursor, QDesktopServices, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -15,10 +15,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import motion
 from .actions import CaptureButton
 from .cloud import CloudError, Nextcloud, Offline, server_url
 from .components import Job, Surface, announce, label, tool
-from .desktop import Hotkey, focus, reduced_motion, set_startup, starts_at_login
+from .desktop import Hotkey, focus, set_startup, starts_at_login
 from .editor import Editor
 from .i18n import _, set_language
 from .log import log, reason
@@ -45,8 +46,8 @@ RETRY_MS = 120_000
 
 
 class NoteWindow(QWidget):
-    # Title and text for the tray, which is the only visible part after a save.
-    notice = Signal(str, str)
+    # Kind, title and text for the notification, the only visible part after a save.
+    notice = Signal(str, str, str)
     language_changed = Signal()
     restart = Signal()
 
@@ -74,8 +75,8 @@ class NoteWindow(QWidget):
         self.timer.timeout.connect(self.write_draft)
         self.retry = QTimer(self, interval=RETRY_MS)
         self.retry.timeout.connect(self.send_pending)
-        self.fade = QPropertyAnimation(self, b"windowOpacity", self)
-        self.fade.setDuration(110)
+        self.leaving = False
+        self.layer: motion.Cover | None = None
 
         self.surface = Surface(self)
         content = self.surface.body
@@ -167,6 +168,7 @@ class NoteWindow(QWidget):
         self.restyle()
 
     def restyle(self):
+        motion.configure(self.config)
         flags = Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint
         if self.config.on_top:
             flags |= Qt.WindowType.WindowStaysOnTopHint
@@ -231,20 +233,30 @@ class NoteWindow(QWidget):
         if modal:
             focus(modal)
             return
+        self.stay()
         shown = self.isVisible()
         display = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
         spot = self.spot()
         if self.config.position == "last" and spot:
             display = QApplication.screenAt(spot) or display
         self.fit(display.availableGeometry())
-        animate = self.config.animate and not (shown or self.wayland or reduced_motion())
-        if animate:
-            self.setWindowOpacity(0)
-            self.fade.setEndValue(self.config.opacity / 100)
+        if not shown:
+            motion.prepare(self)
         focus(self)
-        if animate:
-            self.fade.start()
+        if not shown:
+            motion.enter(self, self.config.opacity / 100)
         self.editor.setFocus(Qt.FocusReason.ShortcutFocusReason)
+
+    def stay(self):
+        """End a running animation in its visible state, for example when opened again."""
+        self.leaving = False
+        motion.stop(self, "float")
+        if self.layer is not None:
+            self.layer.deleteLater()
+            self.layer = None
+        self.submit.set_state("")
+        if not self.wayland:
+            self.setWindowOpacity(self.config.opacity / 100)
 
     def spot(self) -> QPoint | None:
         value = self.state.get("spot")
@@ -291,7 +303,8 @@ class NoteWindow(QWidget):
         )
 
     def refit(self):
-        if self.isVisible():
+        if self.isVisible() and not self.leaving:
+            self.stay()
             self.fit(self.screen().availableGeometry())
 
     def update_target(self):
@@ -346,7 +359,7 @@ class NoteWindow(QWidget):
         self.dismiss()
 
     def dismiss(self):
-        if self.locked:
+        if self.locked or self.leaving:
             return
         if not self.editor.toPlainText():
             self.target = self.config.default_note
@@ -354,11 +367,19 @@ class NoteWindow(QWidget):
             self.put_away()
 
     def put_away(self):
-        if self.isVisible() and not self.wayland:
+        if not self.isVisible():
+            return
+        if not self.wayland:
+            motion.stop(self, "float")
             self.state["spot"] = [self.x(), self.y()]
             self.write_state()
-        self.fade.stop()
-        self.hide()
+        self.leaving = True
+
+        def gone():
+            self.hide()
+            self.stay()
+
+        motion.leave(self, gone, self.config.opacity / 100)
 
     def quit(self):
         if self.job:
@@ -448,6 +469,7 @@ class NoteWindow(QWidget):
 
     def lock(self, active):
         self.locked = active
+        self.submit.set_state("busy" if active else "")
         self.editor.setReadOnly(active)
         for widget in (self.submit, self.folder, self.prefs, self.close_button):
             widget.setEnabled(not active)
@@ -483,6 +505,7 @@ class NoteWindow(QWidget):
         text = self.editor.toPlainText()
         if not text.strip():
             self.tell(_("Write something first"))
+            motion.shake(self)
             self.editor.setFocus()
             return
         self.write_draft()
@@ -561,14 +584,18 @@ class NoteWindow(QWidget):
         name = target.removesuffix(".md")
         if self.receipt is None:
             self.notice.emit(
+                "waiting",
                 _("Waiting for a connection"),
                 _("“{name}” gets this entry when Nextcloud is reachable.").format(name=name),
             )
         elif self.config.notify:
-            self.notice.emit(_("Saved"), name)
+            self.notice.emit("saved", _("Saved"), name)
         self.schedule_retry()
         if not typed:
             return
+        # The text stays in view while the window leaves, although it is stored already.
+        self.submit.set_state("done")
+        self.layer = motion.cover(self)
         self.editor.clear()
         self.target = self.config.default_note
         if not self.write_draft():
@@ -644,6 +671,7 @@ class NoteWindow(QWidget):
             log.warning("Queue not sent: %s", reason(job.error))
         else:
             self.notice.emit(
+                "sent",
                 _("Entries sent"),
                 _("Entries that reached Nextcloud: {count}").format(count=job.result),
             )

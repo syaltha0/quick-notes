@@ -29,6 +29,8 @@ TURKISH = {
     "Draft not saved": "Taslak saklanamadı",
     "Saving…": "Kaydediliyor…",
     "Saved": "Kaydedildi",
+    "Undo": "Geri al",
+    "Close": "Kapat",
     "Undoing…": "Geri alınıyor…",
     "Save undone": "Kayıt geri alındı",
     "Nothing to undo": "Geri alınacak kayıt yok",
@@ -215,7 +217,7 @@ TURKISH = {
         "yüksek kontrast kullanıyorsa uygulama da bu temalara geçer."
     ),
     "Motion and guidance": "Hareket ve ipuçları",
-    "Animate the note window": "Not penceresini animasyonla aç",
+    "Animate the interface": "Arayüz animasyonları",
     "Show key reminders in the note window": "Not penceresinde tuş ipuçlarını göster",
     "Save and hide": "Kaydet ve gizle",
     "Open Quick Notes": "Quick Notes'u aç",

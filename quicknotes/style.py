@@ -280,12 +280,12 @@ def sheet(c: Colors) -> str:
     QDialog QLabel, QDialog QLineEdit, QDialog QComboBox, QDialog QSpinBox, QDialog QPushButton, QListWidget {{ font-size: 14px; }}
     QFrame#segments {{ background: {c.soft}; border-radius: 11px; }}
     QPushButton#segment {{ background: transparent; color: {c.muted}; border: 1px solid transparent; padding: 7px 3px; border-radius: 8px; font-weight: 500; }}
-    QPushButton#segment:checked {{ background: {c.paper}; border: 1px solid {c.line}; color: {c.accent}; font-weight: 600; }}
-    QPushButton#segment:hover {{ color: {c.accent}; }}
+    QPushButton#segment:checked {{ color: {c.accent}; font-weight: 600; }}
+    QPushButton#segment:hover {{ background: transparent; color: {c.accent}; }}
     QPushButton#segment:focus {{ border: 2px solid {c.accent}; padding: 6px 2px; }}
     QPushButton#nav {{ text-align: left; background: transparent; color: {c.muted}; border: 2px solid transparent; border-radius: 9px; padding: 0 9px; font-weight: 500; }}
-    QPushButton#nav:hover {{ color: {c.accent}; }}
-    QPushButton#nav:checked {{ background: {c.soft}; color: {c.accent}; font-weight: 600; }}
+    QPushButton#nav:hover {{ background: transparent; color: {c.accent}; }}
+    QPushButton#nav:checked {{ color: {c.accent}; font-weight: 600; }}
     QPushButton#nav:focus {{ border: 2px solid {c.accent}; }}
     QFrame#destinations {{ border: 0; background: transparent; }}
     QPushButton#destination {{ background: {c.paper}; color: {c.ink}; padding: 10px 3px;

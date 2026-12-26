@@ -386,7 +386,7 @@ def test_remote_failure_keeps_target_and_draft(remote, monkeypatch):
 
 def test_offline_entries_wait_and_are_sent_later(remote, monkeypatch):
     sent, notices = [], []
-    remote.notice.connect(lambda title, text: notices.append(title))
+    remote.notice.connect(lambda kind, title, text: notices.append(title))
 
     def offline(*args, **kwargs):
         raise Offline("x")
