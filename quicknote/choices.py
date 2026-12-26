@@ -95,6 +95,10 @@ class ChoiceList(QListView):
             self.scrollTo(index, QListView.ScrollHint.PositionAtCenter)
 
     def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Show and obj is self.window():
+            # QFontComboBox reserves extra width for native font previews. Our
+            # delegate uses a fixed sample column and elides long family names.
+            obj.setFixedWidth(self.box.width())
         if event.type() == QEvent.Type.Paint and obj is self.window():
             c = self.panel.last_colors
             painter = QPainter(obj)

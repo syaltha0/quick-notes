@@ -21,13 +21,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .appearance import FontPreview, Swatches
 from .choices import ChoiceList
 from .cloud import CloudError, server_url
 from .components import FetchNotes, Panel, Segments, Switch, button, hint, label
 from .desktop import WINDOWS, starts_at_login
 from .notelist import NoteRow
 from .storage import DEFAULT_NOTE, Options, note_name, note_names
-from .style import ACCENTS, THEMES, icon
+from .style import icon
 
 
 def combo(items, current):
@@ -190,7 +191,7 @@ class NotePicker(Panel):
 
 class Settings(Panel):
     def __init__(self, parent, config: Options, apply):
-        super().__init__(parent, "Ayarlar", "settings", 554, 568)
+        super().__init__(parent, "Ayarlar", "settings", 566, 604)
         self.config = config
         self.apply_config = apply
         self.tabs = Segments(["Notlar", "Görünüm", "Kısayollar", "Genel"])
@@ -263,8 +264,8 @@ class Settings(Panel):
         self.change_mode()
 
         appearance = self.page()
-        self.theme = combo([*THEMES, "Sistem"], config.theme)
-        self.accent = combo(["Otomatik", *ACCENTS], config.accent)
+        self.theme = Swatches(config.theme, themes=True)
+        self.accent = Swatches(config.accent)
         self.family = QFontComboBox()
         self.family.setCurrentFont(QFont(config.family) if config.family else parent.font())
         self.family.setSizeAdjustPolicy(
@@ -274,15 +275,21 @@ class Settings(Panel):
         self.width_box = number(config.width, 440, 960, " px")
         self.width_box.setSingleStep(20)
         self.position = combo(["Ortada", "Üstte", "Sağ altta"], config.position)
-        for choice in (self.default_note, self.theme, self.accent, self.family, self.position):
+        for choice in (self.default_note, self.family, self.position):
             ChoiceList(choice, self)
-        self.preview = label("Aklında ne var?")
+        self.preview = FontPreview("Aklında ne var?")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setMinimumHeight(76)
+        self.preview.setMinimumHeight(62)
         self.preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         appearance.addRow(self.preview)
-        appearance.addRow("Tema", self.theme)
-        appearance.addRow("Vurgu rengi", self.accent)
+        appearance.addRow(self.theme)
+        accent_row = QHBoxLayout()
+        accent_row.addWidget(self.accent)
+        self.accent_name = hint("")
+        self.accent_name.setWordWrap(False)
+        accent_row.addWidget(self.accent_name)
+        accent_row.addStretch()
+        appearance.addRow("Vurgu rengi", accent_row)
         appearance.addRow("Yazı tipi", self.family)
         appearance.addRow("Yazı boyutu", self.size_box)
         appearance.addRow("Pencere genişliği", self.width_box)
@@ -425,14 +432,14 @@ class Settings(Panel):
         )
         c = self.recolor(config)
         self.accent.setEnabled(config.theme != "Yüksek kontrast")
+        self.accent.setVisible(self.accent.isEnabled())
         self.preview.setFont(QFont(self.family.currentFont().family(), self.size_box.value()))
         self.preview.setStyleSheet(
             f"font-size: {self.size_box.value()}pt; color: {c.accent}; background: {c.soft}; border-radius: 12px;"
         )
-        for i, theme in enumerate(THEMES.values()):
-            self.theme.setItemIcon(i, icon("swatch", theme.accent))
-        for i, accent in enumerate(ACCENTS.values(), 1):
-            self.accent.setItemIcon(i, icon("swatch", accent[int(c.dark)]))
+        self.accent_name.setText(
+            config.accent if self.accent.isEnabled() else "Sarı · Yüksek kontrast"
+        )
 
     def probe(self):
         self.connect_cloud(False)

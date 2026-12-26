@@ -111,6 +111,7 @@ def test_popup_surfaces_follow_panel_instead_of_os(app, editor, name, theme):
         box.showPopup()
         app.processEvents()
         assert popup.isVisible()
+        assert abs(popup.width() - box.width()) <= 1
         image = popup.grab().toImage()
         y = round(3 * image.devicePixelRatio())
         expected = QColor(dialog.last_colors.paper)
@@ -184,3 +185,26 @@ def test_reader_error_can_retry_without_closing(picker, monkeypatch, app):
     assert picker.search.isEnabled() and picker.choose.isEnabled()
     assert not picker.retry.isVisible()
     assert picker.notes.count() == 2
+
+
+def test_theme_keyboard_and_live_preview(editor, app):
+    dialog = Settings(editor, editor.config, editor.apply_options)
+    dialog.tabs.setCurrentIndex(1)
+    dialog.show()
+    app.processEvents()
+    first = dialog.theme.group.checkedButton()
+    assert first and first.text() == "Defne"
+    first.setFocus()
+    QTest.keyClick(first, Qt.Key.Key_Right)
+    assert dialog.theme.currentText() == "Gece"
+    assert dialog.last_colors.dark
+    dialog.accent.setCurrentText("Mercan")
+    assert dialog.accent_name.text() == "Mercan"
+    dialog.theme.setCurrentText("Yüksek kontrast")
+    assert not dialog.accent.isEnabled()
+    dialog.theme.setCurrentText("Kâğıt")
+    assert dialog.accent.isEnabled()
+    assert dialog.options().accent == "Mercan"
+    dialog.reject()
+    dialog.deleteLater()
+    assert editor.config.theme == "Defne"

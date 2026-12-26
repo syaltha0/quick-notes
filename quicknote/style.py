@@ -53,7 +53,6 @@ def colors(config: Options) -> Colors:
 
 
 PATHS = {
-    "swatch": "M12 4a8 8 0 1 0 .01 0M12 6a6 6 0 1 0 .01 0M12 8a4 4 0 1 0 .01 0M12 10a2 2 0 1 0 .01 0",
     "search": "M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM16 16l5 5",
     "star": "M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9Z",
     "cloud": "M7 18h11a4 4 0 0 0 0-8 6 6 0 0 0-11.8-1A4.6 4.6 0 0 0 7 18Z",
@@ -69,11 +68,6 @@ PATHS = {
 
 
 def icon(name: str, color: str, size: int = 20) -> QIcon:
-    if name == "swatch":
-        return render(
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="{color}"/></svg>',
-            size,
-        )
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{PATHS[name]}" stroke="{color}" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>'
     return render(svg, size)
 
