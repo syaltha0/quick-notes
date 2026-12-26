@@ -352,15 +352,13 @@ class Settings(Panel):
     def accessibility_page(self, form):
         config = self.config
         steps = range(RANGES["scale"][0], RANGES["scale"][1] + 1, 25)
-        self.title(form, _("Seeing"), first=True)
+        self.title(form, _("Readability"), first=True)
         self.scale = self.field(
             form,
             _("Interface size"),
             combo({str(value): f"{value} %" for value in steps}, str(config.scale)),
         )
-        form.addRow(
-            hint(_("Enlarges every button and label. The app restarts to change the size."))
-        )
+        form.addRow(hint(_("Scales every button and label. The app restarts to change the size.")))
         form.addRow(
             hint(
                 _(

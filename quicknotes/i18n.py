@@ -24,7 +24,7 @@ TURKISH = {
         "{key} kaydeder. Shift+Enter yeni satıra geçer. Esc pencereyi gizler."
     ),
     "Choose a note (Ctrl+K)": "Not seç (Ctrl+K)",
-    "Choose a note, current target: {name}": "Not seç, şu an yazılan not: {name}",
+    "Choose a note, current target: {name}": "Not seç, seçili not: {name}",
     "Draft": "Taslak",
     "Draft not saved": "Taslak saklanamadı",
     "Saving…": "Kaydediliyor…",
@@ -173,7 +173,7 @@ TURKISH = {
     "High contrast, light": "Yüksek kontrast, açık",
     "Match the system": "Sisteme uy",
     "Accent color": "Vurgu rengi",
-    "From the theme": "Temadan",
+    "From the theme": "Temanın rengi",
     "Green": "Yeşil",
     "Blue": "Mavi",
     "Purple": "Mor",
@@ -204,10 +204,10 @@ TURKISH = {
     "Hiding never deletes your text. It is there when you come back.": (
         "Gizlemek yazdıklarını silmez. Döndüğünde bıraktığın gibi bulursun."
     ),
-    "Seeing": "Görme",
+    "Readability": "Okunabilirlik",
     "Interface size": "Arayüz boyutu",
-    "Enlarges every button and label. The app restarts to change the size.": (
-        "Bütün düğme ve yazıları ölçekler. Boyut değişince uygulama yeniden başlar."
+    "Scales every button and label. The app restarts to change the size.": (
+        "Bütün düğmeleri ve yazıları birlikte büyütür ya da küçültür. Değişince uygulama yeniden başlar."
     ),
     "Appearance has two high-contrast themes. "
     "“Match the system” switches to them when your system asks for more contrast.": (

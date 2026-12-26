@@ -204,17 +204,22 @@ def expand_name(name: str, now: datetime) -> str:
 
 
 def note_names(folder: Path) -> list[str]:
-    names = []
-    for root, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if not d.startswith(".") and not (Path(root) / d).is_symlink()]
-        for file in files:
-            if file.startswith(".") or not file.lower().endswith(SUFFIXES):
-                continue
-            path = Path(root) / file
-            if not path.is_symlink():
-                names.append(path.relative_to(folder).as_posix())
-        if len(names) >= SCAN_LIMIT:
-            break
+    """List notes below the folder. Hidden entries and links are left out."""
+    names: list[str] = []
+    waiting = [("", str(folder))]
+    while waiting and len(names) < SCAN_LIMIT:
+        prefix, path = waiting.pop()
+        try:
+            with os.scandir(path) as entries:
+                for entry in entries:
+                    if entry.name.startswith(".") or entry.is_symlink():
+                        continue
+                    if entry.is_dir():
+                        waiting.append((f"{prefix}{entry.name}/", entry.path))
+                    elif entry.name.lower().endswith(SUFFIXES):
+                        names.append(prefix + entry.name)
+        except OSError:
+            continue  # An unreadable subfolder must not hide the other notes.
     return sorted(names[:SCAN_LIMIT], key=str.casefold)
 
 

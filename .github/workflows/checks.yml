@@ -65,6 +65,13 @@ jobs:
           useradd -m tester
           chown -R tester .
           su tester -c 'sh tests/linux_smoke.sh'
+      - name: Draw every window with the fonts of this system
+        run: QT_QPA_PLATFORM=offscreen python tools/screens.py screens 1920x1080 683x384 320x480
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-screens
+          path: screens
+          retention-days: 14
 
   nextcloud:
     name: Nextcloud Notes, live server
