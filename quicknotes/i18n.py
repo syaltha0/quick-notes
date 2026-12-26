@@ -243,6 +243,11 @@ TURKISH = {
         "yalnızca uygulama açık kaldıkça korunur."
     ),
     "About": "Hakkında",
+    "Copy problem report": "Sorun raporunu kopyala",
+    "Copies version details and the recent log. Your notes are not in it.": (
+        "Sürüm bilgilerini ve son günlük kayıtlarını kopyalar. İçinde notların yer almaz."
+    ),
+    "Copied. Paste it into your bug report.": "Kopyalandı. Hata bildirimine yapıştırabilirsin.",
     "Restore defaults": "Varsayılanlara dön",
     "Every setting except your notes folder and account returns to its default.": (
         "Not klasörün ve hesabın dışındaki bütün ayarlar varsayılana döner."

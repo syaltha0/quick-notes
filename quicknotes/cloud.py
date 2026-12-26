@@ -10,6 +10,7 @@ import sys
 from urllib.parse import quote, urlsplit
 
 from .i18n import N_, _
+from .log import log
 from .storage import Options, Receipt, join_entry, note_name, trim_blank_edges
 
 MAX_RESPONSE = 16 * 1024 * 1024
@@ -83,8 +84,8 @@ def credential(config: Options, password: str = "") -> str:
         stored = result.stdout.decode().rstrip("\n")
         if stored:
             return stored
-    except Exception:
-        pass
+    except Exception as error:
+        log.warning("Password vault: %s", type(error).__name__)
     raise CloudError(
         _("The password vault could not be opened. Check it, then enter your app password again."),
         rejected=True,
@@ -126,6 +127,7 @@ class Nextcloud:
         try:
             connection.request(method, self.prefix + suffix, payload, headers)
             response = connection.getresponse()
+            log.info("Nextcloud %s: HTTP %s", method, response.status)
             if response.status not in (200, 201):
                 message = (
                     _(ERRORS[response.status])
@@ -139,11 +141,13 @@ class Nextcloud:
             if len(data) > MAX_RESPONSE:
                 raise CloudError(_("The server's reply is over the 16 MB limit."))
             return json.loads(data)
-        except ssl.SSLCertVerificationError:
+        except ssl.SSLCertVerificationError as error:
+            log.warning("Nextcloud %s: certificate refused (%s)", method, error.verify_message)
             raise CloudError(
                 _("The server's TLS certificate could not be verified."), rejected=True
             ) from None
         except (http.client.HTTPException, OSError, ValueError) as error:
+            log.warning("Nextcloud %s: %s", method, type(error).__name__)
             if method != "GET":
                 raise CloudError(
                     _("The save could not be confirmed. Check the note before trying again.")

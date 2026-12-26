@@ -5,6 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QSize, Qt, Slot
 from PySide6.QtGui import QFont, QKeySequence
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QComboBox,
     QFileDialog,
@@ -30,6 +31,7 @@ from .cloud import CloudError, server_url
 from .components import FetchNotes, Panel, Segments, Switch, announce, button, hint, label
 from .desktop import WINDOWS, starts_at_login
 from .i18n import N_, _, count_notes
+from .log import report
 from .storage import (
     CHOICES,
     RANGES,
@@ -80,6 +82,7 @@ class Settings(Panel):
         super().__init__(parent, _("Settings"), "settings", 712, 588)
         self.config = config
         self.apply_config = apply
+        self.data = parent.data
         self.fetch = None
         self.forms: list[QFormLayout] = []
         middle = QHBoxLayout()
@@ -417,10 +420,19 @@ class Settings(Panel):
         )
         self.title(form, _("About"))
         form.addRow(label(f"Quick Notes {__version__}"))
-        row = QHBoxLayout()
-        row.addWidget(button(_("Restore defaults"), self.restore))
-        row.addStretch()
-        form.addRow(row)
+        for text, action in (
+            (_("Copy problem report"), self.copy_report),
+            (_("Restore defaults"), self.restore),
+        ):
+            row = QHBoxLayout()
+            row.addWidget(button(text, action))
+            row.addStretch()
+            form.addRow(row)
+            if action == self.copy_report:
+                self.report_hint = hint(
+                    _("Copies version details and the recent log. Your notes are not in it.")
+                )
+                form.addRow(self.report_hint)
 
     # Behavior
 
@@ -631,6 +643,11 @@ class Settings(Panel):
             self.fail(str(error), self.pages.currentIndex())
             return
         self.accept()
+
+    def copy_report(self):
+        QApplication.clipboard().setText(report(self.data, self.config))
+        self.report_hint.setText(_("Copied. Paste it into your bug report."))
+        announce(self.report_hint, self.report_hint.text())
 
     def restore(self):
         answer = QMessageBox.question(

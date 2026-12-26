@@ -10,6 +10,7 @@ Only the latest version on `main` receives fixes for now.
 - Connections use HTTPS with certificate checks. Redirects are refused, so the login never reaches another server.
 - Notes can only be written inside the folder you choose. Links that lead out of it are refused.
 - A note that changed elsewhere is never overwritten.
+- The log leaves out note text, note names, server addresses and logins.
 - Commands from other processes are accepted only from your own user account.
 
 ## What it does not protect

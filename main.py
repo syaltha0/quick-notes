@@ -35,9 +35,12 @@ def main(argv: list[str]) -> int:
         del app
         return 1
 
+    from quicknotes import log
     from quicknotes.app import RESTART, relaunch, run
 
+    log.start(data)
     code = run(argv, data, command)
+    log.stop()
     lock.unlock()
     if code == RESTART:
         relaunch()

@@ -18,6 +18,7 @@ from . import __version__, i18n
 from .desktop import launch_args
 from .i18n import _
 from .instance import MAX_MESSAGE, serve
+from .log import details, log
 from .storage import default_options, load_options
 from .style import icon, logo
 from .window import NoteWindow
@@ -153,13 +154,16 @@ def run(argv: list[str], data: Path, command: dict[str, str] | None) -> int:
         server = serve(data)
         window = NoteWindow(config, data)
     except OSError as error:
+        log.exception("Start failed")
         QMessageBox.critical(None, _("Quick Notes could not start"), f"{error}\n\n{data}")
         return 1
 
+    log.info("Started\n%s", details(config))
     resident = Resident(app, window, server)
     app.aboutToQuit.connect(window.hotkey.unbind)
     app.commitDataRequest.connect(lambda _manager: window.write_draft())
     if damaged:
+        log.warning("The settings file was damaged")
         QMessageBox.warning(
             None,
             "Quick Notes",
@@ -168,12 +172,14 @@ def run(argv: list[str], data: Path, command: dict[str, str] | None) -> int:
     try:
         window.hotkey.bind(config.hotkey)
     except ValueError as error:
+        log.warning("Shortcut not available: %s", config.hotkey)
         window.reveal()
         QMessageBox.warning(window, _("The shortcut is not available"), str(error))
     if command:
         # Settings opens its own event loop. Inside the main one, quitting ends both.
         QTimer.singleShot(0, lambda: resident.execute(command))
     code = app.exec()
+    log.info("Stopped (%s)", code)
     window.write_draft()
     resident.tray.hide()
     server.close()

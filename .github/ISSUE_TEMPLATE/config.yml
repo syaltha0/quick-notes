@@ -1,5 +1,5 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: Security problem / Güvenlik sorunu
+  - name: Security problem
     url: https://github.com/syaltha0/quick-notes/security/advisories/new
-    about: Please report it privately. / Lütfen özel olarak bildir.
+    about: Report it privately, please.

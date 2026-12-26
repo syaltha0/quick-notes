@@ -41,6 +41,9 @@ export WAYLAND_DISPLAY
 sleep 2
 try_display wayland
 
+grep -q "Entry saved" "$HOME/.local/share/Quick Notes/quick-notes.log"
+cat "$HOME/.local/share/Quick Notes/quick-notes.log"
+
 python install_linux.py --uninstall
 test ! -e "$HOME/.local/share/quick-notes"
 test -s "$HOME/Quick Notes/xcb.md"

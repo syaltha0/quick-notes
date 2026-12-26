@@ -21,6 +21,7 @@ from .components import Job, Surface, announce, label, tool
 from .desktop import Hotkey, focus, reduced_motion, set_startup, starts_at_login
 from .editor import Editor
 from .i18n import _, set_language
+from .log import log, reason
 from .outbox import Outbox
 from .picker import NotePicker
 from .settings import Settings
@@ -418,7 +419,8 @@ class NoteWindow(QWidget):
             else:
                 self.draft.unlink(missing_ok=True)
             return True
-        except OSError:
+        except OSError as error:
+            log.error("Draft not saved: %s", reason(error))
             self.tell(_("Draft not saved"))
             return False
 
@@ -536,6 +538,7 @@ class NoteWindow(QWidget):
 
     def saved(self, job, text, target, typed):
         if job.error:
+            log.error("Save failed: %s", reason(job.error))
             if not typed:
                 current = self.editor.toPlainText()
                 self.editor.setPlainText(f"{current}\n\n{text}" if current else text)
@@ -551,6 +554,7 @@ class NoteWindow(QWidget):
             )
             self.editor.setFocus()
             return
+        log.info("Entry saved" if job.result else "Offline, entry queued")
         self.receipt = job.result
         self.receipt_text = text
         self.remember(target)
@@ -601,6 +605,7 @@ class NoteWindow(QWidget):
     def undone(self, job, receipt):
         self.status.clear()
         if job.error:
+            log.error("Undo failed: %s", reason(job.error))
             if not isinstance(job.error, Offline):
                 self.receipt = None
             self.reveal()
@@ -635,7 +640,9 @@ class NoteWindow(QWidget):
 
     def sent(self, job, report):
         self.schedule_retry()
-        if not job.error:
+        if job.error:
+            log.warning("Queue not sent: %s", reason(job.error))
+        else:
             self.notice.emit(
                 _("Entries sent"),
                 _("Entries that reached Nextcloud: {count}").format(count=job.result),

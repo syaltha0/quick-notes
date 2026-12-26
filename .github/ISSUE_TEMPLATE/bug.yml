@@ -1,23 +1,53 @@
-name: Bug report / Hata bildirimi
-description: Something does not work / Bir şey çalışmıyor
+name: Bug report
+description: Something does not work as it should
 labels: [bug]
 body:
-  - type: textarea
-    id: what
+  - type: markdown
     attributes:
-      label: What happened? / Ne oldu?
-      description: Steps, what you expected and what you saw. Please leave out private notes and passwords.
+      value: |
+        Thanks for reporting this. You can write in English or Turkish.
+        For security problems, use the private report instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Say what you expected and what you saw instead. A screenshot helps.
     validations:
       required: true
-  - type: input
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be reproduced?
+      placeholder: |
+        1. Press Ctrl+Alt+N
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
     id: system
     attributes:
-      label: System / Sistem
-      placeholder: Windows 11, 150 % scaling · CachyOS, KDE Plasma, Wayland
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - Arch Linux or CachyOS
+        - Another Linux distribution
     validations:
       required: true
-  - type: input
-    id: version
+  - type: dropdown
+    id: storage
     attributes:
-      label: Version / Sürüm
-      description: Settings → General → About / Ayarlar → Genel → Hakkında
+      label: Where are your notes saved?
+      options:
+        - A folder
+        - Nextcloud API
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Problem report
+      description: |
+        Open Settings, General, Copy problem report, then paste it here. It leaves out your notes, but look it over before you post it.
+        If the app does not start, attach `quick-notes.log` from `%LOCALAPPDATA%\\Quick Notes` or `~/.local/share/Quick Notes`.
+      render: text

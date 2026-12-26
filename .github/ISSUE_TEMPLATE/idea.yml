@@ -1,11 +1,19 @@
-name: Idea / Fikir
-description: Suggest an improvement / Bir iyileştirme öner
+name: Feature request
+description: Suggest something new or better
 labels: [enhancement]
 body:
   - type: textarea
     id: need
     attributes:
-      label: What would you like to do? / Ne yapabilmek istersin?
-      description: Describe the need before the solution. / Çözümden önce ihtiyacı anlat.
+      label: What do you want to do?
+      description: Describe the need first. You can write in English or Turkish.
     validations:
       required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today instead?
