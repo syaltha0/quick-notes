@@ -158,12 +158,14 @@ def sheet(c: Colors) -> str:
     QComboBox QAbstractItemView {{ background: {c.paper}; color: {c.ink}; selection-color: {c.button_ink}; selection-background-color: {c.accent}; outline: 0; }}
     QComboBox QLineEdit {{ background: transparent; border: 0; padding: 0; }}
     QLineEdit {{ placeholder-text-color: {c.muted}; }}
-    QScrollBar:vertical {{ width: 8px; background: transparent; margin: 0; }}
-    QScrollBar::handle:vertical {{ background: {c.muted}; border-radius: 4px; min-height: 30px; }}
+    QScrollBar:vertical {{ width: 16px; background: transparent; margin: 0; border: 0; }}
+    QScrollBar::handle:vertical {{ background: {c.muted}; margin: 2px 4px 2px 6px; border-radius: 3px; min-height: 32px; }}
+    QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed {{ background: {c.accent}; }}
     QScrollBar::sub-line:vertical, QScrollBar::add-line:vertical {{ height: 0; }}
     QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
     QFrame#card {{ background: {c.paper}; border: 1px solid {c.line}; border-radius: 20px; }}
     QLabel, QCheckBox, QRadioButton {{ color: {c.ink}; background: transparent; }}
+    QDialog QCheckBox {{ font-size: 14px; }}
     QLabel#brand {{ font-size: 18px; font-weight: 600; }}
     QLabel#secondary {{ color: {c.muted}; font-size: 13px; }}
     QFrame#rule {{ background: {c.line}; border: none; }}

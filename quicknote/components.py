@@ -1,6 +1,6 @@
 """Shared keyboard-accessible controls for the capture and settings windows."""
 
-from PySide6.QtCore import QObject, QSize, Qt, QTemporaryDir, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRect, QRectF, QSize, Qt, QTemporaryDir, QThreadPool, Signal
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
@@ -72,19 +72,42 @@ def card(parent):
 
 
 class Switch(QCheckBox):
-    """Keep native checkbox semantics, with a full-row click target and a sliding thumb."""
+    """Native checkbox semantics, a full-row hit target and an inset keyboard focus ring."""
 
     def __init__(self, text, checked=False):
         super().__init__(text)
         self.setChecked(checked)
+        self.keyboard_focus = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
 
     def sizeHint(self):
         return QSize(
             self.fontMetrics().horizontalAdvance(self.text()) + 58,
-            max(self.fontMetrics().height() + 14, 36),
+            max(self.fontMetrics().height() + 14, 38),
         )
+
+    def minimumSizeHint(self):
+        return QSize(146, self.sizeHint().height())
+
+    def heightForWidth(self, width):
+        box = QRect(0, 0, max(1, width - 58), 1000)
+        label = self.fontMetrics().boundingRect(box, Qt.TextFlag.TextWordWrap, self.text())
+        return max(self.sizeHint().height(), label.height() + 10)
+
+    def focusInEvent(self, event):
+        self.keyboard_focus = event.reason() != Qt.FocusReason.MouseFocusReason
+        super().focusInEvent(event)
+
+    def mousePressEvent(self, event):
+        self.keyboard_focus = False
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event):
+        self.keyboard_focus = True
+        super().keyPressEvent(event)
 
     def hitButton(self, pos):
         return self.rect().contains(pos)
@@ -95,23 +118,25 @@ class Switch(QCheckBox):
         panel = self.window()
         assert isinstance(panel, Panel)
         c = panel.last_colors
-        mid = self.height() // 2
-        x = self.width() - 42
+        track = QRectF(self.width() - 44, (self.height() - 21) / 2, 38, 21)
+        if not self.isEnabled():
+            p.setOpacity(0.6)
         p.setPen(QColor(c.ink))
         p.drawText(
-            self.rect().adjusted(4, 0, -52, 0),
-            Qt.AlignmentFlag.AlignVCenter,
-            self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, max(1, x - 15)),
+            self.rect().adjusted(2, 0, -56, 0),
+            Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap,
+            self.text(),
         )
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(c.accent if self.isChecked() else c.muted))
-        p.drawRoundedRect(x, mid - 10, 36, 20, 10, 10)
+        p.drawRoundedRect(track, 10.5, 10.5)
         p.setBrush(QColor(c.button_ink if self.isChecked() else c.paper))
-        p.drawEllipse(x + (19 if self.isChecked() else 3), mid - 7, 14, 14)
-        if self.hasFocus():
-            p.setPen(QPen(QColor(c.accent), 1))
+        thumb_x = track.x() + (20 if self.isChecked() else 3)
+        p.drawEllipse(QRectF(thumb_x, track.y() + 3, 15, 15))
+        if self.hasFocus() and self.keyboard_focus:
+            p.setPen(QPen(QColor(c.accent), 1.6))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 6, 6)
+            p.drawRoundedRect(track.adjusted(-3, -3, 3, 3), 13.5, 13.5)
         p.end()
 
 
