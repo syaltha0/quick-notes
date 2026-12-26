@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication
 from quicknote.style import logo
 
 
-def build():
+def build(destination: Path = Path("dist")):
     app = QApplication([])
     icon = Path("build/QuickNote.ico")
     icon.parent.mkdir(exist_ok=True)
@@ -19,6 +19,8 @@ def build():
         [
             "--name",
             "QuickNote",
+            "--distpath",
+            str(destination.resolve()),
             "--windowed",
             "--onedir",
             "--collect-submodules",
