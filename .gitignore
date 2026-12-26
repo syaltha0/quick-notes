@@ -1,0 +1,25 @@
+# Sırlar
+.env
+.env.*
+.env-*
+.env_*
+*.pem
+*.key
+
+# Yerel ajan ayarları (paylaşılan .claude/settings.json izlenir)
+.claude/settings.local.json
+
+# Üretilen dosyalar
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+*.log
+
+# İşletim sistemi
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# İstisnalar en sonda: üstteki desenler bunları ezmesin
+!.env.example

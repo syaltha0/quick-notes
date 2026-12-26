@@ -1,0 +1,4 @@
+# Kancalar sh ile çalışır; CRLF girerse bozulur.
+.githooks/* text eol=lf
+*.sh text eol=lf
+*.md text eol=lf
