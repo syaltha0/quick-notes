@@ -1,9 +1,11 @@
+import gc
 import os
 
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 
@@ -11,6 +13,7 @@ from quicknotes.core import i18n
 from quicknotes.core.options import Options
 from quicknotes.ui import motion
 from quicknotes.ui.setup import dress
+from quicknotes.ui.sweep import ENOUGH
 
 
 @pytest.fixture(scope="session")
@@ -45,3 +48,13 @@ def english():
     i18n.set_language("en")
     yield
     i18n.set_language("en")
+
+
+@pytest.fixture(autouse=True)
+def tidy():
+    """Really delete closed windows. Outside the app's main loop, processEvents() keeps them."""
+    yield
+    if QApplication.instance():
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    if gc.get_count()[0] > ENOUGH:
+        gc.collect()

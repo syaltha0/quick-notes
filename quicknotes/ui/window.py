@@ -542,6 +542,10 @@ class NoteWindow(QWidget):
         if self.editor.toPlainText():
             self.tell(_("Save this text first"))
             return
+        if self.saver.busy():
+            # The entry may be on its way right now. Taking it as well would double it.
+            self.saver.idle.connect(self.take_back, Qt.ConnectionType.SingleShotConnection)
+            return
         found = self.saver.take_back()
         if found:
             text, target = found

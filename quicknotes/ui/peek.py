@@ -22,6 +22,7 @@ from .panel import Panel
 from .saving import explain
 
 LINES = 400
+WIDEST = 4000
 
 
 @dataclass(frozen=True)
@@ -47,9 +48,9 @@ def look_up(config: Options, name: str) -> Found | None:
 def excerpt(text: str, *, start: bool) -> str:
     """The part of a long note where entries are added."""
     lines = text.replace("\r\n", "\n").strip("\n").split("\n")
-    if len(lines) <= LINES:
-        return "\n".join(lines)
-    return "\n".join([*lines[:LINES], "…"] if start else ["…", *lines[-LINES:]])
+    if len(lines) > LINES:
+        lines = [*lines[:LINES], "…"] if start else ["…", *lines[-LINES:]]
+    return "\n".join(line if len(line) <= WIDEST else line[:WIDEST] + "…" for line in lines)
 
 
 class Peek(Panel):

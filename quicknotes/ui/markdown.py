@@ -15,6 +15,8 @@ ITALIC = re.compile(r"(?<![*\w])\*(?=[^\s*])([^*]+)(?<=\S)\*(?![*\w])")
 CODE = re.compile(r"`[^`]+`")
 PICTURE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 ADDRESS = re.compile(r"https?://[^\s)>\]]+")
+# Longer lines are data, not writing, and coloring them would hold up typing.
+LONGEST = 4000
 
 
 class Highlighter(QSyntaxHighlighter):
@@ -46,6 +48,8 @@ class Highlighter(QSyntaxHighlighter):
         self.rehighlight()
 
     def highlightBlock(self, text: str) -> None:
+        if len(text) > LONGEST:
+            return
         # Offsets count UTF-16 units here, so signs beyond them need a stand-in of two.
         text = "".join(char if ord(char) < 0x10000 else "��" for char in text)
         if HEADING.fullmatch(text):

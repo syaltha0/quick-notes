@@ -247,6 +247,7 @@ def test_peek_shows_where_the_entry_goes(app, window):
     dialog.reject()
     assert excerpt("a\nb", start=True) == "a\nb"
     assert excerpt("\n".join("x" * 900), start=True).endswith("…")
+    assert len(excerpt("x" * 1_000_000, start=False)) < 5000
 
 
 def test_peek_closes_without_waiting_for_the_answer(app, window, monkeypatch):

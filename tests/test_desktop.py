@@ -713,6 +713,19 @@ def test_stuck_entry_does_not_hold_back_new_ones(remote, monkeypatch):
     assert remote.saver.pending() == 0
 
 
+def test_entry_on_its_way_is_not_taken_back(app, remote, monkeypatch):
+    remote.saver.outbox.add(remote.config, "Not.md", "bekleyen")
+    gate = Event()
+    monkeypatch.setattr(
+        "quicknotes.core.cloud.Nextcloud.append", lambda *args, **more: gate.wait(5)
+    )
+    remote.saver.send_pending()
+    remote.take_back()
+    gate.set()
+    settle(remote)
+    assert remote.editor.toPlainText() == "" and remote.saver.pending() == 0
+
+
 def test_settings_small_screen_scroll(window):
     dialog = Settings(window, window.config, window.apply_options)
     dialog.notes.mode.set_value("remote")
