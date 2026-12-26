@@ -82,13 +82,15 @@ def render(svg: str, size: int) -> QIcon:
     return QIcon(pixmap)
 
 
-def logo(size: int = 64) -> QIcon:
+def logo(size: int = 64, theme: Colors | None = None) -> QIcon:
+    cover = theme.accent if theme else "#19624d"
+    paper = theme.button_ink if theme else "#fffde9"
     return render(
-        """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-    <rect width="64" height="64" rx="18" fill="#19624d"/>
-    <path d="M15 15Q15 12 19 12H45Q49 12 49 16V38L35 52H19Q15 52 15 48Z" fill="#fffde9"/>
-    <path d="M35 52V42Q35 38 39 38H49Z" fill="#a7d9a9"/>
-    <path d="M23 23H40M23 31H34" stroke="#19624d" stroke-width="4" stroke-linecap="round"/>
+        f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+    <rect width="64" height="64" rx="18" fill="{cover}"/>
+    <path d="M15 15Q15 12 19 12H45Q49 12 49 16V38L35 52H19Q15 52 15 48Z" fill="{paper}"/>
+    <path d="M35 52V42Q35 38 39 38H49Z" fill="{cover}" fill-opacity="0.35"/>
+    <path d="M23 23H40M23 31H34" stroke="{cover}" stroke-width="4" stroke-linecap="round"/>
     </svg>""",
         size,
     )
@@ -170,12 +172,11 @@ def sheet(c: Colors) -> str:
     QPushButton, QToolButton {{ color: {c.ink}; background: {c.soft};
         border: 2px solid transparent; border-radius: 9px; padding: 6px 12px; font-weight: 500; }}
     QToolButton {{ padding: 4px; background: transparent; }}
-    QPushButton#folder {{ padding: 6px 9px; font-size: 13px; font-weight: 600; color: {c.accent}; background: {c.soft}; }}
-    QPushButton:hover, QToolButton:hover, QPushButton#folder:hover {{ background: {c.soft}; color: {c.accent}; }}
+    QPushButton:hover, QToolButton:hover {{ background: {c.soft}; color: {c.accent}; }}
     QPushButton#primary {{ background: {c.accent}; color: {c.button_ink};
         font-size: 14px; font-weight: 600; padding: 7px 14px; }}
     QPushButton#primary:hover {{ background: {hover}; }}
-    QPushButton:focus, QToolButton:focus, QPushButton#folder:focus {{ border: 2px solid {c.accent}; }}
+    QPushButton:focus, QToolButton:focus {{ border: 2px solid {c.accent}; }}
     QPushButton#primary:focus {{ border: 2px solid {c.button_ink}; }}
     QLineEdit, QSpinBox, QComboBox {{ border: 1px solid {c.line}; border-radius: 6px;
         padding: 6px; background: {c.paper}; color: {c.ink}; min-height: 20px; }}

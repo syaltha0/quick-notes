@@ -11,11 +11,10 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPlainTextEdit,
-    QPushButton,
-    QSizePolicy,
     QWidget,
 )
 
+from .actions import CaptureButton
 from .cloud import CloudError, Nextcloud, server_url
 from .components import card, hint, label, tool
 from .desktop import Hotkey, focus, set_startup, starts_at_login
@@ -86,16 +85,15 @@ class NoteWindow(QWidget):
 
         top = QHBoxLayout()
         top.setSpacing(5)
-        mark = QLabel()
-        mark.setPixmap(logo(30).pixmap(QSize(30, 30)))
-        top.addWidget(mark)
+        self.mark = QLabel()
+        top.addWidget(self.mark)
         top.addSpacing(5)
         title = QLabel("Hızlı not")
         title.setObjectName("brand")
         top.addWidget(title)
         top.addSpacing(5)
         self.badge = label("Nextcloud", "badge")
-        top.addWidget(self.badge)
+        top.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignVCenter)
         top.addStretch()
         self.status = hint("")
         self.status.setWordWrap(False)
@@ -120,10 +118,7 @@ class NoteWindow(QWidget):
         content.addWidget(rule)
         footer = QHBoxLayout()
         footer.setSpacing(10)
-        self.folder = QPushButton()
-        self.folder.setObjectName("folder")
-        self.folder.setIconSize(QSize(17, 17))
-        self.folder.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.folder = CaptureButton()
         self.folder.clicked.connect(self.pick_note)
         footer.addWidget(self.folder)
         footer.addStretch()
@@ -131,13 +126,9 @@ class NoteWindow(QWidget):
         self.help.setWordWrap(False)
         footer.addWidget(self.help)
         footer.addSpacing(2)
-        self.submit = QPushButton("Kaydet")
-        self.submit.setObjectName("primary")
-        self.submit.setIconSize(QSize(17, 17))
-        self.submit.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.submit = CaptureButton(primary=True)
+        self.submit.set_caption("Kaydet")
         self.submit.clicked.connect(self.save)
-        self.folder.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.submit.setCursor(Qt.CursorShape.PointingHandCursor)
         footer.addWidget(self.submit)
         content.addLayout(footer)
 
@@ -181,16 +172,18 @@ class NoteWindow(QWidget):
         self.setStyleSheet(sheet(c))
         self.prefs.setIcon(icon("settings", c.muted))
         self.close_button.setIcon(icon("close", c.muted))
-        self.folder.setIcon(icon("cloud" if self.config.remote else "note", c.accent))
+        self.mark.setPixmap(logo(30, c).pixmap(QSize(30, 30)))
+        self.folder.configure(c, remote=self.config.remote)
         self.badge.setVisible(self.config.remote)
         self.editor.setPalette(palette(c))
         font = QFont(self.config.family) if self.config.family else QFont(self.font())
         font.setPointSize(self.config.size)
         self.editor.setFont(font)
+        # Qt draws the empty-state text using the viewport's own style font.
+        self.editor.viewport().setFont(font)
         self.editor.enter_saves = self.config.enter
         key = "Enter" if self.config.enter else "Ctrl+Enter"
-        self.submit.setIcon(icon("enter", c.button_ink))
-        self.submit.setText("Kaydet " if self.config.enter else "Kaydet  Ctrl+")
+        self.submit.configure(c, ctrl=not self.config.enter)
         self.submit.setToolTip(f"Kaydet ve gizle ({key})")
         self.editor.setAccessibleDescription(
             f"{key} kaydeder. Shift+Enter yeni satır açar. Esc gizler."
@@ -219,17 +212,10 @@ class NoteWindow(QWidget):
 
     def update_target(self):
         width = self.width() - 36
-        label = self.target.removesuffix(".md")
-        remaining = width - self.submit.sizeHint().width() - 132
-        help_width = self.help.sizeHint().width() + 12
-        show_help = remaining - help_width >= min(
-            175, self.folder.fontMetrics().horizontalAdvance(label)
-        )
-        self.help.setVisible(show_help)
-        budget = max(48, remaining - (help_width if show_help else 0))
-        text = self.folder.fontMetrics().elidedText(label, Qt.TextElideMode.ElideMiddle, budget)
-        self.folder.setText(" " + text.replace("&", "&&") + "  ▾")
-        self.folder.setFixedWidth(self.folder.sizeHint().width() + 4)
+        self.folder.set_caption(self.target.removesuffix(".md"))
+        action_width = self.submit.sizeHint().width() + self.folder.sizeHint().width()
+        self.help.setVisible(width >= action_width + self.help.sizeHint().width() + 100)
+        self.badge.setVisible(self.config.remote and width >= 475)
         location = self.target if self.config.remote else Path(self.config.folder) / self.target
         self.folder.setToolTip(f"Not seç (Ctrl+K)\n{location}")
         self.folder.setAccessibleName(f"Not seç, geçerli hedef {self.target}")

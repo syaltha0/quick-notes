@@ -208,3 +208,28 @@ def test_theme_keyboard_and_live_preview(editor, app):
     dialog.reject()
     dialog.deleteLater()
     assert editor.config.theme == "Defne"
+
+
+def test_placeholder_and_text_change_font_together(editor, app):
+    editor.show()
+    app.processEvents()
+    for size in (32, 10, 24, 14):
+        editor.config = Options(str(editor.data), size=size)
+        editor.restyle()
+        app.processEvents()
+        assert editor.editor.viewport().font().pointSize() == size
+        assert editor.editor.document().defaultFont().pointSize() == size
+
+
+@pytest.mark.parametrize("width", [440, 510, 580, 960])
+def test_capture_actions_never_overlap(editor, app, width):
+    editor.config = Options(str(editor.data), width=width, remote=True, enter=False)
+    editor.target = "Kişisel/Yazı & notlar/" + "Haftalık iş listesi " * 11 + ".md"
+    editor.restyle()
+    editor.reveal()
+    app.processEvents()
+    assert editor.folder.geometry().right() < editor.submit.geometry().left()
+    assert editor.folder.width() >= editor.folder.minimumSizeHint().width()
+    assert editor.submit.width() >= editor.submit.sizeHint().width()
+    assert editor.target in editor.folder.accessibleName()
+    assert not editor.help.isVisible()

@@ -190,6 +190,9 @@ class Panel(QDialog):
         area = (
             QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
         ).availableGeometry()
+        if area.height() < height + 36:
+            self.root.setContentsMargins(20, 12, 20, 12)
+            self.root.setSpacing(9)
         self.resize(min(area.width(), width + 36), min(area.height(), height + 36))
         if not parent.wayland:
             self.move(area.center() - self.rect().center())
