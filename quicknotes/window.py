@@ -375,7 +375,8 @@ class NoteWindow(QWidget):
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
-        QApplication.quit()
+        # quit() asks every window first and gives up when one stays open, such as Settings.
+        QApplication.exit(0)
 
     # Drafts and small state
 

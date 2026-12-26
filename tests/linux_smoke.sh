@@ -20,6 +20,13 @@ try_display() {
     grep -qx "from $1" "$HOME/Quick Notes/$1.md"
     $app --quit
     wait "$resident"
+
+    # The app must also quit when it was started into its settings.
+    timeout 20 $app --settings &
+    resident=$!
+    sleep 3
+    $app --quit
+    wait "$resident"
 }
 
 Xvfb :7 -screen 0 1280x720x24 >/dev/null 2>&1 &

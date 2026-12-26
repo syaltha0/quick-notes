@@ -22,3 +22,10 @@ The app is now called Quick Notes.
 - Settings are grouped into sections that adapt to narrow displays.
 - A damaged settings or draft file no longer stops the app. It is set aside and kept.
 - The Windows package is about a quarter smaller.
+
+### Fixed
+
+- Saving to an existing note through the Nextcloud API was always refused.
+- Quitting did not work when the app was started into its settings.
+- Text no longer gets cut off with wider system fonts.
+- Typing is no longer blocked while waiting entries are sent.

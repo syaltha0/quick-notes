@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import (
     QLibraryInfo,
     QObject,
+    QTimer,
     QTranslator,
 )
 from PySide6.QtNetwork import QLocalServer
@@ -170,7 +171,8 @@ def run(argv: list[str], data: Path, command: dict[str, str] | None) -> int:
         window.reveal()
         QMessageBox.warning(window, _("The shortcut is not available"), str(error))
     if command:
-        resident.execute(command)
+        # Settings opens its own event loop. Inside the main one, quitting ends both.
+        QTimer.singleShot(0, lambda: resident.execute(command))
     code = app.exec()
     window.write_draft()
     resident.tray.hide()
