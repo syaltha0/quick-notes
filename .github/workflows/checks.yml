@@ -65,3 +65,41 @@ jobs:
           useradd -m tester
           chown -R tester .
           su tester -c 'sh tests/linux_smoke.sh'
+
+  nextcloud:
+    name: Nextcloud Notes, live server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      QN_SERVER: https://localhost:8443
+      QN_USER: demo
+      QN_PASSWORD: disposable-ci-password
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install the Qt system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libdbus-1-3
+      - name: Start a disposable Nextcloud behind HTTPS
+        run: |
+          docker run -d --name nextcloud -p 8080:80 -e SQLITE_DATABASE=nextcloud \
+            -e NEXTCLOUD_ADMIN_USER="$QN_USER" -e NEXTCLOUD_ADMIN_PASSWORD="$QN_PASSWORD" \
+            -e NEXTCLOUD_TRUSTED_DOMAINS="localhost" nextcloud:stable-apache
+          docker run -d --name proxy --network host caddy:2 \
+            caddy reverse-proxy --from https://localhost:8443 --to localhost:8080 --internal-certs
+          occ() { docker exec -u www-data nextcloud php occ "$@"; }
+          for _ in $(seq 90); do
+            if occ status --output=json 2>/dev/null | grep -q '"installed":true'; then break; fi
+            sleep 2
+          done
+          occ status
+          occ app:install notes
+          docker cp proxy:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/root.crt"
+      - name: Read, write, undo and queue against the server
+        run: SSL_CERT_FILE="$RUNNER_TEMP/root.crt" uv run python -m tests.nextcloud_live
+      - name: Show the server log
+        if: failure()
+        run: docker logs --tail 60 nextcloud; docker logs --tail 40 proxy
