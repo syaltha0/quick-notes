@@ -49,9 +49,9 @@ SHORTCUTS = [
     (N_("Choose a note"), "Ctrl+K"),
     (N_("Switch to a recent note"), "Ctrl+1 … 9"),
     (N_("Undo the last save"), "Ctrl+Shift+Z"),
-    (N_("Bold, italic"), "Ctrl+B, Ctrl+I"),
+    (N_("Bold, italic"), "Ctrl+B, I"),
     (N_("Checkbox"), "Ctrl+L"),
-    (N_("Text size"), "Ctrl+Plus, Ctrl+−, Ctrl+0"),
+    (N_("Text size"), "Ctrl  +  −  0"),
     (N_("Open notes"), "Ctrl+O"),
     (N_("Settings"), "Ctrl+,"),
     (N_("Quit"), "Ctrl+Q"),
@@ -166,7 +166,7 @@ class Settings(Panel):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
 
     def title(self, form, text, *, first=False):
-        heading = label(text, "field")
+        heading = label(text, "field", True)
         heading.setContentsMargins(0, 0 if first else 10, 0, 0)
         form.addRow(heading)
         return heading
@@ -243,8 +243,9 @@ class Settings(Panel):
         self.connection = hint("")
         line = QHBoxLayout()
         line.addWidget(self.test)
-        line.addWidget(self.connection, 1)
+        line.addStretch()
         cloud.addRow(line)
+        cloud.addRow(self.connection)
         form.addRow(self.cloud)
 
         self.default_note = QComboBox()

@@ -1,10 +1,11 @@
-"""Draw the logo files, banners and README screenshots from the real app windows.
+"""Draw the logo files, banner and theme pictures from the real app windows.
 
 Run from the repository root: uv run python tools/artwork.py
 """
 
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -14,37 +15,16 @@ from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPai
 from PySide6.QtWidgets import QApplication, QWidget
 
 from quicknotes import i18n
-from quicknotes.picker import NotePicker
-from quicknotes.settings import Settings
 from quicknotes.storage import Options
 from quicknotes.style import logo, mark_svg
 from quicknotes.window import NoteWindow
 
 ASSETS = Path("assets")
 SCALE = 2
-WORDS = {
-    "en": {
-        "notes": ["Quick Notes", "Shopping", "Ideas", "Books/To read", "Travel", "Work/Meetings"],
-        "text": "Bring the blue notebook tomorrow\n- [ ] Call Grandma\n- [ ] Water the plants",
-        "tagline": "Press a shortcut. Type. Press Enter.",
-        "detail": "Quick capture into Markdown and Nextcloud notes",
-        "short": "Ask Ada for the recipe",
-    },
-    "tr": {
-        "notes": [
-            "Hızlı Notlar",
-            "Alışveriş",
-            "Fikirler",
-            "Kitap/Okunacaklar",
-            "Seyahat",
-            "İş/Toplantı",
-        ],
-        "text": "Yarın mavi defteri getir\n- [ ] Babaannemi ara\n- [ ] Çiçekleri sula",
-        "tagline": "Kısayola bas. Yaz. Enter'la.",
-        "detail": "Markdown ve Nextcloud notlarına hızlı kayıt",
-        "short": "Ada'dan tarifi iste",
-    },
-}
+TEXT = "Bring the blue notebook tomorrow\n- [ ] Call Grandma\n- [ ] Water the plants"
+SHORT = "Ask Ada for the recipe"
+TAGLINE = "Press a shortcut. Type. Press Enter."
+DETAIL = "Quick capture into Markdown and Nextcloud notes"
 
 
 def grab(app, window: QWidget, area: QRect) -> QImage:
@@ -102,7 +82,7 @@ def place(painter: QPainter, image: QImage, x: float, y: float, zoom: float) -> 
     painter.drawImage(QRectF(x, y, size.width() * zoom, size.height() * zoom), image)
 
 
-def banner(path: Path, words, front: QImage, back: QImage, *, social=False) -> None:
+def banner(path: Path, front: QImage, back: QImage, *, social=False) -> None:
     width, height = (1280, 640) if social else (1280, 440)
     image = canvas(width, height)
     painter = brush(image)
@@ -113,8 +93,8 @@ def banner(path: Path, words, front: QImage, back: QImage, *, social=False) -> N
     painter.drawPixmap(QRect(72, top, 92, 92), logo(300).pixmap(300, 300))
     weight = QFont.Weight
     write(painter, 70, top + 162, "Quick Notes", 58, "#fffdf2", weight.Bold)
-    write(painter, 73, top + 206, words["tagline"], 25, "#d9f2e3", weight.DemiBold)
-    write(painter, 73, top + 240, words["detail"], 19, "#b5dcc8", weight.Normal)
+    write(painter, 73, top + 206, TAGLINE, 25, "#d9f2e3", weight.DemiBold)
+    write(painter, 73, top + 240, DETAIL, 19, "#b5dcc8", weight.Normal)
     painter.end()
     image.save(str(path))
 
@@ -140,51 +120,27 @@ def main() -> None:
     (ASSETS / "logo.svg").write_text(mark_svg() + "\n", encoding="utf-8", newline="\n")
     logo(512).pixmap(512, 512).save(str(ASSETS / "logo.png"))
     area = QRect(0, 0, 1920, 1080)
+    i18n.set_language("en")
     with tempfile.TemporaryDirectory() as folder:
-        for language, words in WORDS.items():
-            i18n.set_language(language)
-            data = Path(folder) / language
-            notes = data / "Notes"
-            for name in words["notes"]:
-                note = notes / f"{name}.md"
-                note.parent.mkdir(parents=True, exist_ok=True)
-                note.touch()
-            # The screenshots show a tidy path instead of a temporary one.
-            config = Options(str(notes), default_note=words["notes"][0] + ".md", lines=3)
-            window = NoteWindow(config, data)
-            window.state["recent"] = {str(notes): [f"{name}.md" for name in words["notes"][1:3]]}
+        notes = Path(folder) / "Notes"
+        config = Options(str(notes), default_note="Quick Notes.md", lines=3)
+        window = NoteWindow(config, Path(folder))
 
-            def note_shot(theme, text, window=window, config=config):
-                window.config = Options(**(vars(config) | {"theme": theme}))
-                window.restyle()
-                window.editor.setPlainText(text)
-                window.editor.moveCursor(window.editor.textCursor().MoveOperation.End)
-                window.status.clear()
-                return grab(app, window, area)
+        def shot(theme: str, text: str) -> QImage:
+            window.config = replace(config, theme=theme)
+            window.restyle()
+            window.editor.setPlainText(text)
+            window.editor.moveCursor(window.editor.textCursor().MoveOperation.End)
+            window.status.clear()
+            return grab(app, window, area)
 
-            front = note_shot("laurel", words["text"])
-            back = note_shot("night", words["short"])
-            banner(ASSETS / f"banner-{language}.png", words, front, back)
-            if language == "en":
-                banner(ASSETS / "social-preview.png", words, front, back, social=True)
-                themes = ("paper", "sky", "rose", "forest", "plum", "contrast")
-                gallery(ASSETS / "themes.png", [note_shot(t, words["short"]) for t in themes])
-            window.config = config
-            picker = NotePicker(window, config, window.target, window.recent()[1:])
-            grab(app, picker, area).save(str(ASSETS / f"picker-{language}.png"))
-            dialog = Settings(window, config, window.apply_options)
-            for section, name in ((1, "entries"), (2, "appearance")):
-                dialog.show_section(section)
-                if name == "entries":
-                    dialog.entry.set_value("task")
-                    dialog.stamp.set_value("time")
-                    dialog.stamp_place.set_value("inline")
-                    dialog.gap.set_value("none")
-                grab(app, dialog, area).save(str(ASSETS / f"{name}-{language}.png"))
-            for used in (dialog, picker, window):
-                used.hide()
-                used.deleteLater()
-            app.processEvents()
+        front, back = shot("laurel", TEXT), shot("night", SHORT)
+        banner(ASSETS / "banner.png", front, back)
+        banner(ASSETS / "social-preview.png", front, back, social=True)
+        themes = ("paper", "sky", "rose", "forest", "plum", "contrast")
+        gallery(ASSETS / "themes.png", [shot(theme, SHORT) for theme in themes])
+        window.timer.stop()
+        window.hide()
 
 
 if __name__ == "__main__":

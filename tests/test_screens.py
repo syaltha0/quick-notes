@@ -8,6 +8,7 @@ from dataclasses import replace
 import pytest
 from layout import problems
 from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QFont
 
 from quicknotes import i18n
 from quicknotes.picker import NotePicker
@@ -51,6 +52,18 @@ def notes(tmp_path):
     return tmp_path
 
 
+@pytest.fixture(params=[100, 116], ids=["usual-font", "wide-font"])
+def letters(app, request):
+    """Fonts on other systems are wider than Segoe UI, so leave room for them."""
+    usual = QFont(app.font())
+    font = QFont(usual)
+    font.setStretch(request.param)
+    app.setFont(font)
+    yield
+    app.setFont(usual)
+
+
+@pytest.mark.usefixtures("letters")
 @pytest.mark.parametrize("language", ["tr", "en"])
 @pytest.mark.parametrize("screen", SCREENS, ids=lambda s: f"{s[0]}x{s[1]}")
 def test_everything_fits(app, notes, screen, language):
@@ -65,7 +78,7 @@ def test_everything_fits(app, notes, screen, language):
     }.items():
         window = NoteWindow(config, notes)
         show(window, app, area)
-        for status in ("", i18n._("Draft not saved"), i18n._("Save or clear this text first")):
+        for status in ("", i18n._("Draft not saved"), i18n._("Save this text first")):
             window.tell(status)
             app.processEvents()
             found += [f"{name} note {p}" for p in problems(window)]

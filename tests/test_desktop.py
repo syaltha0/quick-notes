@@ -1,3 +1,4 @@
+import ctypes
 import json
 import re
 import subprocess
@@ -509,12 +510,13 @@ def test_damaged_settings_are_kept_aside(tmp_path):
 
 @pytest.mark.skipif(not WINDOWS, reason="Windows native messages")
 def test_native_hotkey(app, tmp_path):
-    import ctypes
 
     window = NoteWindow(Options(str(tmp_path / "notes"), animate=False), tmp_path)
     window.hotkey.bind("Ctrl+Alt+Shift+F19")
-    assert ctypes.windll.user32.PostThreadMessageW(
-        ctypes.windll.kernel32.GetCurrentThreadId(), 0x0312, window.hotkey.identifier, 0
+    windll = getattr(ctypes, "windll")  # noqa: B009, missing from the type stubs on Linux
+    user32, kernel32 = windll.user32, windll.kernel32
+    assert user32.PostThreadMessageW(
+        kernel32.GetCurrentThreadId(), 0x0312, window.hotkey.identifier, 0
     )
     QTest.qWait(80)
     assert window.isVisible()

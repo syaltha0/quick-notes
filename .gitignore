@@ -6,8 +6,6 @@
 *.pem
 *.key
 
-# Yerel ajan ayarları (paylaşılan .claude/settings.json izlenir)
-.claude/settings.local.json
 
 # Üretilen dosyalar
 __pycache__/
@@ -26,5 +24,10 @@ node_modules/
 Thumbs.db
 desktop.ini
 
-# İstisnalar en sonda: üstteki desenler bunları ezmesin
-!.env.example
+
+# Yerel çalışma dosyaları ve ajan talimatları
+AGENTS.md
+CLAUDE.md
+.claude/
+.githooks/
+proje/

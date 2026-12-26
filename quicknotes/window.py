@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from .actions import CaptureButton
 from .cloud import CloudError, Nextcloud, Offline, server_url
-from .components import Job, Surface, announce, hint, label, tool
+from .components import Job, Surface, announce, label, tool
 from .desktop import Hotkey, focus, reduced_motion, set_startup, starts_at_login
 from .editor import Editor
 from .i18n import _, set_language
@@ -86,8 +86,7 @@ class NoteWindow(QWidget):
         self.badge = label("Nextcloud", "badge")
         self.top.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignVCenter)
         self.top.addStretch()
-        self.status = hint("")
-        self.status.setWordWrap(False)
+        self.status = label("", "secondary")
         self.top.addWidget(self.status)
         self.prefs = tool("", self.settings)
         self.close_button = tool("", self.dismiss)
@@ -113,8 +112,7 @@ class NoteWindow(QWidget):
         self.folder.clicked.connect(self.pick_note)
         self.footer.addWidget(self.folder)
         self.footer.addStretch()
-        self.help = hint("")
-        self.help.setWordWrap(False)
+        self.help = label("", "secondary")
         self.footer.addWidget(self.help)
         self.footer.addSpacing(2)
         self.submit = CaptureButton(primary=True)
@@ -311,12 +309,12 @@ class NoteWindow(QWidget):
         self.help.setVisible(
             self.config.hints and room >= actions + self.help.sizeHint().width() + 56
         )
-        left = room - 30 - 2 * 34 - 40 - self.status.sizeHint().width()
+        left = room - 30 - 2 * 34 - 62 - self.status.sizeHint().width()
         title = self.title.sizeHint().width()
         self.title.setVisible(left >= title)
         self.mark.setVisible(left >= 0)
         self.badge.setVisible(
-            self.config.remote and left >= title + self.badge.sizeHint().width() + 10
+            self.config.remote and left >= title + self.badge.sizeHint().width() + 12
         )
 
     def mousePressEvent(self, event):
@@ -641,7 +639,7 @@ class NoteWindow(QWidget):
 
     def take_back(self):
         if self.editor.toPlainText():
-            self.tell(_("Save or clear this text first"))
+            self.tell(_("Save this text first"))
             return
         item = self.outbox.take(self.config)
         if item:

@@ -41,10 +41,32 @@ from .i18n import _
 from .style import colors, icon, indicators, palette, sheet
 
 
+class Paragraph(QLabel):
+    """Wrapped text that reserves its real height. Nested form layouts guess it too low."""
+
+    def __init__(self, text):
+        super().__init__(text)
+        self.setWordWrap(True)
+
+    def minimumSizeHint(self):
+        return QSize(60, super().minimumSizeHint().height())
+
+    def reserve(self):
+        if self.wordWrap():
+            self.setMinimumHeight(self.heightForWidth(self.width()) if self.text() else 0)
+
+    def setText(self, text):
+        super().setText(text)
+        self.reserve()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.reserve()
+
+
 def label(text, role="", wrap=False):
-    widget = QLabel(text)
+    widget = Paragraph(text) if wrap else QLabel(text)
     widget.setTextFormat(Qt.TextFormat.PlainText)
-    widget.setWordWrap(wrap)
     widget.setObjectName(role)
     return widget
 

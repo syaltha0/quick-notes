@@ -33,7 +33,7 @@ TURKISH = {
     "Save undone": "Kayıt geri alındı",
     "Nothing to undo": "Geri alınacak kayıt yok",
     "Write something first": "Önce bir şeyler yaz",
-    "Save or clear this text first": "Önce bu metni kaydet ya da sil",
+    "Save this text first": "Önce bu metni kaydet",
     "Settings could not be saved": "Ayarlar kaydedilemedi",
     "Your draft is not saved on this device. Quit anyway?": (
         "Taslağın bu cihazda saklanmadı. Yine de çıkılsın mı?"
