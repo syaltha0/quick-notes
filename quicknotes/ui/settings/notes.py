@@ -44,7 +44,7 @@ class NotesPage(Page):
             # Qt fixes the icon gap at 4px, so the visible text carries the extra space.
             control.setAccessibleName(control.text())
             control.setText(f" {control.text()}")
-        self.form.addRow(self.mode)
+        self.bare(self.mode)
         self.form.addRow(self.folder_part())
         self.form.addRow(self.account_part())
 
@@ -75,7 +75,7 @@ class NotesPage(Page):
     def folder_part(self) -> QWidget:
         self.local = QWidget()
         column = QVBoxLayout(self.local)
-        column.setContentsMargins(0, 5, 0, 0)
+        column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(9)
         top = QHBoxLayout()
         top.addWidget(label(_("Notes folder"), "field"))
@@ -115,7 +115,7 @@ class NotesPage(Page):
                 )
             )
         )
-        self.test = button(_("Test the connection"), self.probe)
+        self.test = button(_("Test connection"), self.probe)
         self.left(self.test, form=form)
         self.connection = hint("")
         form.addRow(self.connection)
@@ -227,4 +227,4 @@ class NotesPage(Page):
         announce(self.connection, text)
         if error:
             self.dialog.show_page(self)
-            self.ensureWidgetVisible(self.connection)
+            self.area.ensureWidgetVisible(self.connection)

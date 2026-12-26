@@ -81,6 +81,96 @@ class Hotkey(QAbstractNativeEventFilter):
         return False, 0
 
 
+def modifiers(shortcut: str) -> str:
+    """The part before the last key, or nothing when it could not start another shortcut."""
+    start, _plus, _key = shortcut.rpartition("+")
+    return start if set(start.split("+")) & {"Ctrl", "Alt", "Meta"} else ""
+
+
+def typed(vk: int, *, altgr: bool = False) -> str:
+    """What a physical key types in the active Windows layout. A dead key counts as "?"."""
+    held = (ctypes.c_ubyte * 256)()
+    if altgr:
+        held[0x11] = held[0x12] = 0x80
+    text = ctypes.create_unicode_buffer(8)
+    # The flag keeps the keyboard state of the user untouched.
+    count = user32.ToUnicodeEx(vk, 0, held, text, 8, 4, user32.GetKeyboardLayout(0))
+    return "?" if count < 0 else text.value[:count]
+
+
+def virtual_key(char: str) -> int | None:
+    """The key that types this letter on its own.
+
+    VkKeyScan is no help here. On Turkish keyboards it finds AltGr+I for the letter i.
+    """
+    keys = [*range(0x30, 0x3A), *range(0x41, 0x5B), *range(0xBA, 0xE3)]
+    return next((vk for vk in keys if typed(vk).lower() == char), None)
+
+
+# Signs that hardly anyone types with AltGr on these keys. The rest, such as @ or €, stay free.
+SPARE = {"", "æ", "ß", "i"}
+
+
+def global_key(shortcut: str, char: str) -> tuple[int, int] | None:
+    """Flags and key for the opening modifiers with this letter, if they may be taken."""
+    start = modifiers(shortcut)
+    vk = virtual_key(char) if WINDOWS and start else None
+    if vk is None:
+        return None
+    flags = key_codes(f"{start}+A")[0]
+    # Windows reports AltGr as Ctrl+Alt.
+    if flags & 0xF == 3 and typed(vk, altgr=True) not in SPARE:
+        return None
+    return flags, vk
+
+
+def pressed_key(event, chars) -> str:
+    """Which of these stored keys a key press means, regardless of the modifiers held."""
+    native = event.nativeVirtualKey() if WINDOWS else 0
+    if native:
+        return next((char for char in chars if virtual_key(char) == native), "")
+    text = event.text().lower()
+    if not text.isalnum() and 0x20 < event.key() < 0x250:
+        text = chr(event.key()).lower()
+    return text if text in chars else ""
+
+
+class NoteHotkeys(QAbstractNativeEventFilter):
+    """System-wide shortcuts that open the window on a certain note."""
+
+    FIRST = 0x500
+
+    def __init__(self, callback: Callable[[str], object]):
+        super().__init__()
+        self.callback = callback
+        self.active: dict[int, str] = {}
+        app = QApplication.instance()
+        if WINDOWS and app:
+            app.installNativeEventFilter(self)
+
+    def bind(self, shortcut: str, chars) -> None:
+        """Register the opening modifiers with each key. Keys that are taken are skipped."""
+        self.unbind()
+        for number, char in enumerate(chars, self.FIRST):
+            codes = global_key(shortcut, char)
+            if codes and user32.RegisterHotKey(None, number, *codes):
+                self.active[number] = char
+
+    def unbind(self) -> None:
+        for number in self.active:
+            user32.UnregisterHotKey(None, number)
+        self.active = {}
+
+    def nativeEventFilter(self, eventType, message):
+        if WINDOWS and bytes(eventType) in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
+            event = wintypes.MSG.from_address(int(message))
+            char = self.active.get(event.wParam) if event.message == 0x0312 else None
+            if char:
+                QTimer.singleShot(0, lambda: self.callback(char))
+                return True, 0
+        return False, 0
+
+
 def startup_file() -> Path:
     return (
         Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")

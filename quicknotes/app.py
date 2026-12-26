@@ -22,8 +22,9 @@ from .core.options import default_options, load_options
 from .core.updates import clean, hand_over, start
 from .system.desktop import launch_args
 from .system.instance import MAX_MESSAGE, serve
+from .ui import fonts
 from .ui.settings import ABOUT
-from .ui.style import icon, logo
+from .ui.style import colors, dress_menu, icon, logo
 from .ui.toast import Toast, welcome
 from .ui.window import NoteWindow
 
@@ -78,23 +79,30 @@ class Resident(QObject):
 
     def fill_menu(self):
         window, menu = self.window, self.menu
+        c = colors(window.config)
+        dress_menu(menu, c)
         menu.clear()
-        menu.addAction(_("Quick note"), window.reveal)
-        menu.addAction(_("Open notes"), window.open_folder)
-        menu.addAction(_("Undo the last save"), window.undo_save).setEnabled(
-            window.saver.can_undo()
-        )
+
+        def add(glyph, text, action, *, enabled=True):
+            entry = menu.addAction(icon(glyph, c.accent if enabled else c.muted), text, action)
+            entry.setEnabled(enabled)
+
+        shortcut = window.hotkey.current
+        add("pen", _("Quick note") + (f"\t{shortcut}" if shortcut else ""), window.reveal)
+        add("folder", _("Open notes"), window.open_folder)
+        undo = window.saver.can_undo()
+        add("undo", _("Undo the last save"), window.undo_save, enabled=undo)
         waiting = window.saver.pending()
         if waiting:
             text = _("Send waiting entries ({count})").format(count=waiting)
-            menu.addAction(text, window.send_waiting)
+            add("cloud", text, window.send_waiting)
         menu.addSeparator()
         release = window.updater.release
         if release:
             text = _("Update to {version}").format(version=release.version)
-            menu.addAction(text, self.update_now)
-        menu.addAction(_("Settings…"), window.settings)
-        menu.addAction(_("Quit"), window.quit)
+            add("gift", text, self.update_now)
+        add("settings", _("Settings…"), window.settings)
+        add("close", _("Quit"), window.quit)
 
     def clicked(self, reason):
         if reason in (
@@ -159,7 +167,10 @@ class Resident(QObject):
     def execute(self, command):
         action = command.get("do")
         if action == "show":
-            self.window.reveal()
+            try:
+                self.window.open_note(str(command.get("note") or ""))
+            except ValueError as error:
+                self.notify("error", _("The note could not be opened"), str(error))
         elif action == "settings":
             self.window.settings()
         elif action == "quit":
@@ -194,6 +205,7 @@ def run(
     app.setApplicationVersion(__version__)
     app.setDesktopFileName("quick-notes")
     app.setStyle("Fusion")
+    fonts.load(app)
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(logo())
     try:
@@ -209,6 +221,7 @@ def run(
     log.info("Started\n%s", details(config))
     resident = Resident(app, window, server)
     app.aboutToQuit.connect(window.hotkey.unbind)
+    app.aboutToQuit.connect(window.note_hotkeys.unbind)
     app.commitDataRequest.connect(lambda _manager: window.write_draft())
     if damaged:
         log.warning("The settings file was damaged")
@@ -223,6 +236,7 @@ def run(
         log.warning("Shortcut not available: %s", config.hotkey)
         window.reveal()
         QMessageBox.warning(window, _("The shortcut is not available"), str(error))
+    window.bind_note_keys()
     if command:
         # Settings opens its own event loop. Inside the main one, quitting ends both.
         QTimer.singleShot(0, lambda: resident.execute(command))

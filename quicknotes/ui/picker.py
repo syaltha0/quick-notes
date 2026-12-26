@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt, Slot
+from PySide6.QtCore import QEvent, Qt, Signal, Slot
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
@@ -13,10 +13,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..core.i18n import _, count_notes
+from ..core.i18n import _, count_notes, current
+from ..core.keys import key_char, shown
 from ..core.names import note_name, note_names
 from ..core.options import Options
-from .controls import Switch, button, hint, label
+from ..system.desktop import pressed_key
+from .controls import Switch, announce, button, hint, label
 from .jobs import FetchNotes
 from .notelist import CREATE, NAME, SLOT, NoteRow
 from .panel import Panel
@@ -29,6 +31,9 @@ def search_key(text: str) -> str:
 
 
 class NotePicker(Panel):
+    # Every note key, after one was given or taken away.
+    keys_changed = Signal(dict)
+
     def __init__(self, parent, config: Options, selected: str, recent: list[str] | None = None):
         super().__init__(parent, _("Choose a note"), "note", 480, 500)
         self.config = config
@@ -76,6 +81,10 @@ class NotePicker(Panel):
         self.content.addWidget(self.blank)
         self.default = Switch(_("Make this the default note"))
         self.root.addWidget(self.default)
+        self.keys = dict(config.note_keys)
+        self.key_help = hint(_("Press Alt and a letter to give the selected note its own key."))
+        self.root.addWidget(self.key_help)
+        self.notes.installEventFilter(self)
         row = QHBoxLayout()
         self.count = label("", "secondary")
         row.addWidget(self.count)
@@ -93,6 +102,12 @@ class NotePicker(Panel):
             self.fetch_notes()
         else:
             self.populate(note_names(Path(config.folder)), "")
+
+    def fit(self, area):
+        super().fit(area)
+        # A short display needs the space for the list itself.
+        if hasattr(self, "key_help"):
+            self.key_help.setVisible(area.height() > 420)
 
     def show_message(self, title, detail, glyph, retry=False):
         self.content.setCurrentWidget(self.blank)
@@ -136,7 +151,33 @@ class NotePicker(Panel):
         self.filter_notes(self.search.text())
         self.search.setFocus()
 
+    def give_key(self, event) -> bool:
+        """Alt and a letter mark the selected note. The same key again removes the mark."""
+        item = self.notes.currentItem()
+        native = pressed_key(event, self.keys) if self.keys else ""
+        char = native or key_char(event.text()) or key_char(chr(event.key() & 0xFFFF))
+        if event.modifiers() != Qt.KeyboardModifier.AltModifier or not char or not item:
+            return False
+        name = item.data(NAME)
+        if self.keys.get(char) == name:
+            del self.keys[char]
+        else:
+            self.keys = {k: v for k, v in self.keys.items() if v != name} | {char: name}
+        self.notes.viewport().update()
+        key = f"Alt+{shown(char, current())}"
+        title = name.removesuffix(".md")
+        self.key_help.setText(
+            _("{key} now selects {name}.").format(key=key, name=title)
+            if char in self.keys
+            else _("{key} is free again.").format(key=key)
+        )
+        announce(self.key_help, self.key_help.text())
+        self.keys_changed.emit(self.keys)
+        return True
+
     def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.KeyPress and self.give_key(event):
+            return True
         if (
             obj is self.search
             and event.type() == QEvent.Type.KeyPress

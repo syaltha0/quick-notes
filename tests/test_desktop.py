@@ -8,19 +8,24 @@ from pathlib import Path
 from threading import Event
 
 import pytest
-from PySide6.QtCore import QMimeData, QPoint, QRect, Qt, QThreadPool, QTimer
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QRect, Qt, QThreadPool, QTimer
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtNetwork import QLocalServer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox, QScrollArea
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from install_linux import install, uninstall
 from quicknotes.app import Resident, load
 from quicknotes.core import i18n
 from quicknotes.core.cloud import CloudError, Offline
+from quicknotes.core.keys import key_char, shown
 from quicknotes.core.options import Options, load_options
-from quicknotes.system.desktop import WINDOWS, key_codes
+from quicknotes.system import desktop
+from quicknotes.system.desktop import WINDOWS, key_codes, modifiers
 from quicknotes.system.instance import claim, message, parse, send, serve
 from quicknotes.ui.picker import NotePicker
 from quicknotes.ui.settings import Settings
+from quicknotes.ui.settings.page import Page
 from quicknotes.ui.window import NoteWindow
 
 SHIFT = Qt.KeyboardModifier.ShiftModifier
@@ -235,6 +240,121 @@ def test_pick_once_or_persist(window):
     QTimer.singleShot(0, lambda: choose(True))
     window.pick_note()
     assert load_options(window.data / "settings.json").default_note == chosen.name
+
+
+ALT = Qt.KeyboardModifier.AltModifier
+
+
+def test_note_key_selects_its_note(window):
+    window.config = replace(window.config, note_keys={"i": "İş/Toplantı.md", "ş": "Şiir.md"})
+    QTest.keyClicks(window.editor, "metin")
+    QTest.keyClick(window.editor, Qt.Key.Key_I, ALT)
+    assert window.target == "İş/Toplantı.md" and window.editor.toPlainText() == "metin"
+    # QTest knows no Turkish letters, so this one arrives as the system would send it.
+    QApplication.sendEvent(window.folder, QKeyEvent(QEvent.Type.KeyPress, 0x15E, ALT, "ş"))
+    assert window.target == "Şiir.md"
+    QTest.keyClick(window.editor, Qt.Key.Key_X, ALT)
+    assert window.target == "Şiir.md"
+    window.open_by_key("i")
+    assert window.target == "İş/Toplantı.md"
+    with pytest.raises(ValueError):
+        window.open_note("../x")
+
+
+def test_note_keys_in_settings(window):
+    window.config = replace(window.config, note_keys={"i": "İş.md"})
+    dialog = Settings(window, window.config, window.apply_options)
+    page = dialog.shortcuts
+    assert len(page.rows) == 1
+    row = page.add("", "")
+    row.char.setText("k")
+    with pytest.raises(ValueError):
+        dialog.options()
+    row.name.setEditText("Kitaplar")
+    assert dialog.options().note_keys == {"i": "İş.md", "k": "Kitaplar.md"}
+    row.char.setText("i")
+    with pytest.raises(ValueError):
+        dialog.options()
+    assert dialog.pages.currentWidget() is page
+    page.drop(row)
+    dialog.submit()
+    assert load_options(window.data / "settings.json").note_keys == {"i": "İş.md"}
+
+
+def test_picker_gives_and_takes_note_keys(window):
+    folder = window.data / "notes"
+    folder.mkdir()
+    (folder / "Kitaplar.md").touch()
+    picker = NotePicker(window, window.config, window.target)
+    picker.keys_changed.connect(window.give_key)
+    picker.show()
+    picker.search.setText("kitaplar")
+    QTest.keyClick(picker.search, Qt.Key.Key_K, ALT)
+    assert picker.search.text() == "kitaplar"
+    assert window.config.note_keys == {"k": "Kitaplar.md"}
+    QTest.keyClick(picker.search, Qt.Key.Key_M, ALT)
+    assert load_options(window.data / "settings.json").note_keys == {"m": "Kitaplar.md"}
+    QTest.keyClick(picker.notes, Qt.Key.Key_M, ALT)
+    assert window.config.note_keys == {}
+    picker.reject()
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored", "turkish"),
+    [
+        ("İ", "i", "İ"),
+        ("ı", "ı", "I"),
+        ("Ş", "ş", "Ş"),
+        ("7", "7", "7"),
+        ("+", "", ""),
+        ("ab", "", ""),
+    ],
+)
+def test_key_letters(typed, stored, turkish):
+    assert key_char(typed) == stored
+    assert not stored or shown(stored, "tr") == turkish
+
+
+def test_damaged_note_keys_are_dropped(tmp_path):
+    path = tmp_path / "settings.json"
+    keys = {"i": "İş.md", "ab": "x.md", "k": 5, "+": "y.md", "z": "../z.md"}
+    path.write_text(json.dumps({"note_keys": keys}), encoding="utf-8")
+    assert load_options(path).note_keys == {"i": "İş.md"}
+
+
+@pytest.mark.parametrize(
+    ("shortcut", "start"),
+    [("Ctrl+Alt+N", "Ctrl+Alt"), ("Meta+Space", "Meta"), ("F9", ""), ("Shift+F9", "")],
+)
+def test_modifiers_for_note_keys(shortcut, start):
+    assert modifiers(shortcut) == start
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Windows keyboard layouts")
+def test_turkish_keys_are_told_apart(monkeypatch):
+    # Turkish Q: the key of the dotless letter also types i with AltGr.
+    plain = {0x49: "ı", 0xDE: "i", 0x51: "q", 0x42: "b", 0x41: "a"}
+    altgr = {0x49: "i", 0x51: "@", 0x41: "æ"}
+    monkeypatch.setattr(
+        desktop,
+        "typed",
+        lambda vk, altgr=False, _more=altgr: (_more if altgr else plain).get(vk, ""),
+    )
+    assert desktop.virtual_key("i") == 0xDE and desktop.virtual_key("ı") == 0x49
+    assert desktop.global_key("Ctrl+Alt+N", "i") == (0x4003, 0xDE)
+    assert desktop.global_key("Ctrl+Alt+N", "a") == (0x4003, 0x41)
+    assert desktop.global_key("Ctrl+Alt+N", "q") is None
+    assert desktop.global_key("Ctrl+Shift+N", "q") == (0x4006, 0x51)
+    assert desktop.global_key("F9", "b") is None
+
+
+def test_tray_menu_is_themed(app, window):
+    server = QLocalServer()
+    resident = Resident(app, window, server)
+    assert resident.menu.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+    actions = [a for a in resident.menu.actions() if not a.isSeparator()]
+    assert all(not action.icon().isNull() for action in actions)
+    resident.tray.hide()
 
 
 def test_picker_keyboard_and_new_note(window):
@@ -473,7 +593,7 @@ def test_settings_small_screen_scroll(window):
     dialog.fit(QRect(0, 0, 460, 400))
     QApplication.processEvents()
     page = dialog.pages.currentWidget()
-    assert isinstance(page, QScrollArea) and page.verticalScrollBar().maximum() > 0
+    assert isinstance(page, Page) and page.area.verticalScrollBar().maximum() > 0
     dialog.reject()
 
 
@@ -486,7 +606,7 @@ def test_hotkey_codes():
 
 
 def test_command_line():
-    assert message(parse([])) == {"do": "show"}
+    assert message(parse([])) == {"do": "show", "note": ""}
     assert message(parse(["--background"])) is None
     assert message(parse(["--settings"])) == {"do": "settings"}
     assert message(parse(["--add", "süt", "--note", "Ev"])) == {

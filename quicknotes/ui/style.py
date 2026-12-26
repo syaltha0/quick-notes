@@ -7,7 +7,7 @@ from functools import lru_cache
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from ..core.i18n import N_
 from ..core.options import Options
@@ -283,72 +283,124 @@ def indicators(c: Colors, directory: str) -> str:
     """
 
 
+def mix(a: str, b: str, amount: float) -> str:
+    """A color between two others, as a name for style sheets."""
+    first, second = QColor(a), QColor(b)
+    parts = zip(first.getRgb()[:3], second.getRgb()[:3], strict=True)  # ty: ignore
+    return QColor(*(round(x + (y - x) * amount) for x, y in parts)).name()
+
+
 def sheet(c: Colors) -> str:
-    hover = (
-        QColor(c.accent).darker(113).name() if not c.dark else QColor(c.accent).lighter(110).name()
-    )
+    accent = QColor(c.accent)
+    hover = (accent.lighter(110) if c.dark else accent.darker(113)).name()
+    # Groups sit between the background and the softer fill of chosen items.
+    group = c.paper if c.contrast else mix(c.paper, c.soft, 0.5)
+    edge = c.line if c.contrast else mix(c.paper, c.line, 0.7)
     return f"""
-    QMenu, QMessageBox, QInputDialog, QWidget#page, QScrollArea {{ background: {c.paper}; color: {c.ink}; }}
+    QMessageBox, QInputDialog, QWidget#page, QScrollArea {{ background: {c.paper}; color: {c.ink}; }}
     QDialog {{ color: {c.ink}; }}
-    QDialog QLabel, QDialog QLineEdit, QDialog QComboBox, QDialog QSpinBox, QDialog QPushButton, QListWidget {{ font-size: 14px; }}
-    QFrame#segments {{ background: {c.soft}; border-radius: 11px; }}
-    QPushButton#segment {{ background: transparent; color: {c.muted}; border: 1px solid transparent; padding: 7px 3px; border-radius: 8px; font-weight: 500; }}
-    QPushButton#segment:checked {{ color: {c.accent}; font-weight: 600; }}
-    QPushButton#segment:hover {{ background: transparent; color: {c.accent}; }}
-    QPushButton#segment:focus {{ border: 2px solid {c.accent}; padding: 6px 2px; }}
-    QPushButton#nav {{ text-align: left; background: transparent; color: {c.muted}; border: 2px solid transparent; border-radius: 9px; padding: 0 9px; font-weight: 500; }}
-    QPushButton#nav:hover {{ background: transparent; color: {c.accent}; }}
-    QPushButton#nav:checked {{ color: {c.accent}; font-weight: 600; }}
-    QPushButton#nav:focus {{ border: 2px solid {c.accent}; }}
-    QFrame#cards {{ border: 0; background: transparent; }}
-    QPushButton#card {{ background: {c.paper}; color: {c.ink}; padding: 10px 3px;
-        border: 1px solid {c.line}; border-radius: 10px; font-weight: 500; }}
-    QPushButton#card:hover {{ border-color: {c.muted}; }}
-    QPushButton#card:checked {{ color: {c.accent}; background: {c.soft};
-        border: 1px solid {c.accent}; font-weight: 600; }}
-    QPushButton#card:focus {{ border: 2px solid {c.accent}; padding: 9px 2px; }}
-    QPushButton#link {{ background: transparent; color: {c.accent}; padding: 4px 8px 4px 0; border-radius: 7px; }}
-    QPushButton#link:hover {{ background: {c.soft}; }}
-    QLabel#heading {{ font-weight: 600; font-size: 20px; }}
-    QLabel#field {{ font-weight: 600; color: {c.accent}; }}
-    QLabel#sample {{ background: {c.soft}; border-radius: 10px; padding: 10px 12px; font-size: 13px; }}
-    QLabel#keycap, QLabel#badge {{ color: {c.accent}; font-weight: 600; font-size: 12px; background: {c.soft}; padding: 4px 9px; border-radius: 6px; }}
-    QComboBox QAbstractItemView {{ background: {c.paper}; color: {c.ink}; selection-color: {c.button_ink}; selection-background-color: {c.accent}; outline: 0; }}
-    QComboBox QLineEdit {{ background: transparent; border: 0; padding: 0; }}
-    QLineEdit {{ placeholder-text-color: {c.muted}; }}
-    QScrollBar:vertical {{ width: 16px; background: transparent; margin: 0; border: 0; }}
-    QScrollBar::handle:vertical {{ background: {c.muted}; margin: 2px 4px 2px 6px; border-radius: 3px; min-height: 32px; }}
-    QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed {{ background: {c.accent}; }}
-    QScrollBar::sub-line:vertical, QScrollBar::add-line:vertical {{ height: 0; }}
-    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
+    QDialog QLabel, QDialog QLineEdit, QDialog QComboBox, QDialog QSpinBox, QDialog QKeySequenceEdit,
+    QDialog QPushButton, QListWidget {{ font-size: 14px; }}
     QLabel, QCheckBox, QRadioButton {{ color: {c.ink}; background: transparent; }}
     QDialog QCheckBox {{ font-size: 14px; }}
+    QLabel#heading {{ font-weight: 600; font-size: 21px; }}
     QLabel#brand {{ font-size: 18px; font-weight: 600; }}
+    QLabel#field {{ font-weight: 600; font-size: 13px; color: {c.muted}; }}
     QLabel#secondary {{ color: {c.muted}; font-size: 13px; }}
-    QFrame#rule {{ background: {c.line}; border: none; }}
-    QListWidget#notes {{ background: {c.paper}; border: 1px solid {c.line}; border-radius: 12px; padding: 5px; outline: 0; }}
-    QLineEdit#search {{ padding: 9px 8px; border-radius: 10px; }}
-    QPlainTextEdit {{ background: transparent; color: {c.ink}; placeholder-text-color: {c.muted}; border: 0; padding: 0; }}
+    QLabel#sample {{ background: {group}; border: 1px solid {edge}; border-radius: 14px;
+        padding: 12px 16px; font-size: 14px; }}
+    QLabel#keycap, QLabel#badge {{ color: {c.accent}; font-weight: 600; font-size: 12px;
+        background: {c.soft}; padding: 4px 9px; border-radius: 7px; }}
+
+    QFrame#group {{ background: {group}; border: 1px solid {edge}; border-radius: 14px; }}
+    QFrame#segments {{ background: {c.paper}; border: 1px solid {edge}; border-radius: 11px; }}
+    QPushButton#segment {{ background: transparent; color: {c.muted}; border: 2px solid transparent;
+        padding: 6px 2px; border-radius: 8px; font-weight: 500; }}
+    QPushButton#segment:checked {{ color: {c.accent}; font-weight: 600; }}
+    QPushButton#segment:hover {{ color: {c.accent}; }}
+    QPushButton#nav {{ text-align: left; background: transparent; color: {c.muted};
+        border: 2px solid transparent; border-radius: 9px; padding: 0 9px; font-weight: 500; }}
+    QPushButton#nav:checked {{ color: {c.accent}; font-weight: 600; }}
+    QPushButton#nav:hover {{ color: {c.accent}; }}
+    QFrame#cards {{ border: 0; background: transparent; }}
+    QPushButton#card {{ background: {group}; color: {c.ink}; padding: 11px 3px;
+        border: 2px solid {edge}; border-radius: 12px; font-weight: 500; }}
+    QPushButton#card:hover {{ border-color: {c.muted}; }}
+    QPushButton#card:checked {{ color: {c.accent}; background: {c.soft};
+        border-color: {c.accent}; font-weight: 600; }}
+    QPushButton#link {{ background: transparent; color: {c.accent}; padding: 4px 8px 4px 0;
+        border-radius: 7px; }}
+    QPushButton#link:hover {{ background: {c.soft}; }}
+
     QPushButton, QToolButton {{ color: {c.ink}; background: {c.soft};
-        border: 2px solid transparent; border-radius: 9px; padding: 6px 12px; font-weight: 500; }}
+        border: 2px solid transparent; border-radius: 10px; padding: 6px 13px; font-weight: 500; }}
     QToolButton {{ padding: 4px; background: transparent; }}
     QPushButton:hover, QToolButton:hover {{ background: {c.soft}; color: {c.accent}; }}
     QPushButton:disabled {{ color: {c.muted}; }}
     QPushButton#primary {{ background: {c.accent}; color: {c.button_ink};
-        font-size: 14px; font-weight: 600; padding: 7px 14px; }}
+        font-size: 14px; font-weight: 600; padding: 7px 16px; }}
     QPushButton#primary:hover {{ background: {hover}; }}
     QPushButton#primary:disabled {{ background: {c.soft}; color: {c.muted}; }}
-    QPushButton:focus, QToolButton:focus {{ border: 2px solid {c.accent}; }}
-    QPushButton#primary:focus {{ border: 2px solid {c.button_ink}; }}
-    QLineEdit, QSpinBox, QComboBox {{ border: 1px solid {c.line}; border-radius: 6px;
-        padding: 6px; background: {c.paper}; color: {c.ink}; min-height: 20px; }}
-    QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid {c.accent}; }}
+
+    QLineEdit, QSpinBox, QComboBox {{ border: 2px solid {edge}; border-radius: 10px;
+        padding: 6px 10px; background: {c.paper}; color: {c.ink}; min-height: 20px; }}
+    QLineEdit:hover, QSpinBox:hover, QComboBox:hover {{ border-color: {c.line}; }}
+    QLineEdit:focus, QSpinBox:focus {{ border-color: {c.muted}; }}
+    QLineEdit {{ placeholder-text-color: {c.muted}; }}
+    QLineEdit#search {{ padding: 8px; }}
+    QLineEdit#key {{ padding: 6px 2px; font-weight: 600; color: {c.accent}; }}
+    QComboBox QLineEdit {{ background: transparent; border: 0; padding: 0; }}
+    QComboBox QAbstractItemView {{ background: {c.paper}; color: {c.ink};
+        selection-color: {c.button_ink}; selection-background-color: {c.accent}; outline: 0; }}
     /* Zero opens the list below the box instead of over it. */
     QComboBox {{ combobox-popup: 0; }}
-    QComboBox::drop-down {{ border: 0; width: 26px; }}
-    QSpinBox::up-button, QSpinBox::down-button {{ border: 0; width: 20px; }}
-    QMenu {{ border: 1px solid {c.line}; padding: 5px; }}
-    QMenu::item {{ padding: 7px 16px; border-radius: 5px; }}
-    QMenu::item:selected {{ background: {c.accent}; color: {c.button_ink}; }}
+    QComboBox::drop-down {{ border: 0; width: 30px; }}
+    QSpinBox::up-button, QSpinBox::down-button {{ border: 0; width: 24px; }}
+
+    /* Set by FocusWatch, only while the keyboard is in use. */
+    QPushButton#nav[keyboard="true"]:focus, QPushButton#segment[keyboard="true"]:focus,
+    QPushButton#card[keyboard="true"]:focus, QPushButton#link[keyboard="true"]:focus,
+    QPushButton[keyboard="true"]:focus, QToolButton[keyboard="true"]:focus,
+    QLineEdit[keyboard="true"]:focus, QSpinBox[keyboard="true"]:focus,
+    QComboBox[keyboard="true"]:focus {{ border: 2px solid {c.accent}; }}
+    QPushButton#card[keyboard="true"]:focus {{ border-color: {c.ink}; }}
+    QPushButton#primary[keyboard="true"]:focus {{ border: 2px solid {c.button_ink}; }}
+
+    QScrollBar:vertical {{ width: 16px; background: transparent; margin: 0; border: 0; }}
+    QScrollBar::handle:vertical {{ background: {mix(c.paper, c.muted, 1 if c.contrast else 0.55)};
+        margin: 2px 4px 2px 6px; border-radius: 3px; min-height: 32px; }}
+    QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed {{ background: {c.accent}; }}
+    QScrollBar::sub-line:vertical, QScrollBar::add-line:vertical {{ height: 0; }}
+    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
+
+    QFrame#rule {{ background: {c.line}; border: none; }}
+    QListWidget#notes {{ background: {c.paper}; border: 1px solid {edge}; border-radius: 14px;
+        padding: 6px; outline: 0; }}
+    QPlainTextEdit {{ background: transparent; color: {c.ink}; placeholder-text-color: {c.muted};
+        border: 0; padding: 0; }}
     QToolTip {{ background: {c.paper}; color: {c.ink}; border: 1px solid {c.line}; padding: 4px; }}
+    """ + menu_sheet(c)
+
+
+def menu_sheet(c: Colors) -> str:
+    return f"""
+    QMenu {{ background: {c.paper}; color: {c.ink}; border: 1px solid {c.line};
+        border-radius: 12px; padding: 6px; font-size: 14px; }}
+    QMenu::item {{ padding: 8px 18px 8px 10px; margin: 1px 0; border-radius: 8px; }}
+    QMenu::item:selected {{ background: {c.soft}; color: {c.accent}; }}
+    QMenu::item:disabled {{ color: {c.muted}; background: transparent; }}
+    QMenu::icon {{ padding-left: 10px; }}
+    QMenu::separator {{ height: 1px; background: {c.line}; margin: 6px 10px; }}
     """
+
+
+def dress_menu(menu: QMenu, c: Colors) -> None:
+    """Rounded and themed, like the other windows. System menus ignore the app's colors."""
+    menu.setWindowFlags(
+        Qt.WindowType.Popup
+        | Qt.WindowType.FramelessWindowHint
+        | Qt.WindowType.NoDropShadowWindowHint
+    )
+    menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+    menu.setPalette(palette(c))
+    menu.setStyleSheet(menu_sheet(c))

@@ -80,6 +80,7 @@ def build(destination: Path) -> None:
             "--windowed",
             "--onedir",
             "--collect-submodules=win32ctypes.core.ctypes",
+            f"--add-data={Path('quicknotes/fonts').resolve()};quicknotes/fonts",
             "--noconfirm",
             f"--icon={icon.resolve()}",
             f"--version-file={version.resolve()}",

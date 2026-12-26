@@ -39,7 +39,7 @@ TURKISH = {
         "Taslak silinemedi. Bir sonraki açılışta yeniden karşına çıkabilir."
     ),
     "The save was not undone": "Kayıt geri alınamadı",
-    "The default note was not changed": "Varsayılan not değiştirilemedi",
+    "The note could not be opened": "Not açılamadı",
     "The notes could not be opened": "Notlar açılamadı",
     "Check the note on the server, then try again.": ("Sunucudaki notu kontrol edip yeniden dene."),
     # Waiting entries
@@ -123,7 +123,7 @@ TURKISH = {
         "Uygulama parolasını Nextcloud'da Kişisel ayarlar → Güvenlik bölümünden oluştur. Parola "
         "bu cihazın parola kasasında saklanır."
     ),
-    "Test the connection": "Bağlantıyı dene",
+    "Test connection": "Bağlantıyı dene",
     "Connecting…": "Bağlanıyor…",
     "Connected": "Bağlandı",
     "Default note": "Varsayılan not",
@@ -131,6 +131,34 @@ TURKISH = {
         "Bir not seç ya da yeni bir ad yaz. Ada {tarih} eklersen her gün yeni bir not açılır."
     ),
     "Example": "Örnek",
+    "Format": "Biçim",
+    "Text and shape": "Yazı ve şekil",
+    "Opening and saving": "Açma ve kaydetme",
+    "Keys for notes": "Notlara özel tuşlar",
+    "Give a note its own key. With the window open, Alt and that key select it.": (
+        "Bir nota kendi tuşunu ver. Pencere açıkken Alt ile o tuşa basınca not seçilir."
+    ),
+    "Key": "Tuş",
+    "Note": "Not",
+    "Remove": "Kaldır",
+    "Add a key": "Tuş ekle",
+    "Open the window on that note from anywhere": "Pencereyi her yerden o notla aç",
+    "Press {keys} for example.": "Örneğin {keys} tuşlarına bas.",
+    "These keys type a sign with AltGr, so they only work in the window: {keys}": (
+        "Şu tuşlar AltGr ile bir işaret yazdığı için yalnızca pencere açıkken çalışır: {keys}"
+    ),
+    "This needs an opening shortcut with Ctrl, Alt or Win.": (
+        "Bunun için açma kısayolunda Ctrl, Alt veya Win olmalı."
+    ),
+    "Every note key needs a letter or digit and a note.": (
+        "Her tuş için bir harf ya da rakam ve bir not seç."
+    ),
+    "The key {key} is used for two notes.": "{key} tuşu iki nota birden verilmiş.",
+    "Press Alt and a letter to give the selected note its own key.": (
+        "Seçili nota kendi tuşunu vermek için Alt ile bir harfe bas."
+    ),
+    "{key} now selects {name}.": "{key} artık şu notu seçiyor: {name}",
+    "{key} is free again.": "{key} yeniden boşta.",
     "Buy milk": "Süt al",
     "Call Grandma": "Babaannemi ara",
     "Save entries as": "Kayıt biçimi",

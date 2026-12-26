@@ -24,7 +24,9 @@ def parse(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--background", action="store_true", help="start without a window")
     parser.add_argument("--settings", action="store_true", help="open the settings")
     parser.add_argument("--add", metavar="TEXT", help="save TEXT without opening the window")
-    parser.add_argument("--note", metavar="NAME", default="", help="note that receives --add")
+    parser.add_argument(
+        "--note", metavar="NAME", default="", help="note to open, or to receive --add"
+    )
     parser.add_argument("--quit", action="store_true", help="close the running app")
     # Used by a downloaded update to put itself in place of the installed version.
     parser.add_argument("--finish-update", metavar="FOLDER", help=argparse.SUPPRESS)
@@ -38,7 +40,7 @@ def message(args: argparse.Namespace) -> dict[str, str] | None:
         return {"do": "quit"}
     if args.settings:
         return {"do": "settings"}
-    return None if args.background else {"do": "show"}
+    return None if args.background else {"do": "show", "note": args.note}
 
 
 def address(data: Path) -> str:

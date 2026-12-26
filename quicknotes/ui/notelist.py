@@ -4,7 +4,8 @@ from PySide6.QtCore import QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate
 
-from ..core.i18n import _
+from ..core.i18n import _, current
+from ..core.keys import shown
 from .style import icon
 
 NAME = Qt.ItemDataRole.UserRole
@@ -80,7 +81,10 @@ class NoteRow(QStyledItemDelegate):
         metrics = QFontMetrics(detail)
         slot = index.data(SLOT)
         badges = [_("Default")] if default else []
-        if slot:
+        char = next((k for k, v in self.picker.keys.items() if v == name), "")
+        if char:
+            badges.insert(0, f"Alt+{shown(char, current())}")
+        elif slot:
             badges.insert(0, f"Ctrl+{slot}")
         for badge in badges:
             width = metrics.horizontalAdvance(badge)

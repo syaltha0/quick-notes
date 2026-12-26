@@ -36,7 +36,7 @@ class AboutPage(Page):
         names.addWidget(label(_("Version {version}").format(version=__version__), "secondary"))
         head.addLayout(names)
         head.addStretch()
-        self.form.addRow(head)
+        self.bare(head)
 
         self.heading(_("Updates"))
         self.auto = Switch(_("Look for updates once a day"), self.config.updates)

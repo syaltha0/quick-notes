@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from ..core.i18n import _
 from . import motion
-from .controls import label, tool
+from .controls import label, tool, watch_focus
 from .style import colors, icon, indicators, palette, sheet
 
 
@@ -108,7 +108,7 @@ class Panel(QDialog):
         self.root = self.surface.body
         self.glyph = glyph
         self.mark = label("")
-        header = QHBoxLayout()
+        header = self.header = QHBoxLayout()
         header.setSpacing(10)
         header.addWidget(self.mark)
         header.addWidget(label(title, "heading"))
@@ -141,6 +141,7 @@ class Panel(QDialog):
         super().showEvent(event)
         display = self.screen()
         display.availableGeometryChanged.connect(self.refit, Qt.ConnectionType.UniqueConnection)
+        watch_focus(self)
         motion.enter(self)
 
     def done(self, result):

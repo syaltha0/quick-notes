@@ -4,20 +4,19 @@ from dataclasses import replace
 from datetime import datetime
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont, QKeySequence
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QComboBox,
     QFontComboBox,
-    QHBoxLayout,
-    QKeySequenceEdit,
     QSizePolicy,
 )
 
 from ...core.i18n import N_, _
 from ...core.notes import format_entry, join_entry
 from ...core.options import CHOICES, RANGES
-from ...system.desktop import WINDOWS, starts_at_login
+from ...system.desktop import starts_at_login
 from ..controls import Segments, Switch, hint, label
+from ..fonts import FAMILY, chosen
 from ..style import ACCENT_NAMES, active_colors
 from ..swatches import FontPreview, Swatches
 from .page import Page, combo, number
@@ -31,34 +30,26 @@ class EntriesPage(Page):
         config = self.config
         self.sample = label("", "sample", True)
         self.sample.setAccessibleName(_("Example"))
-        self.heading(_("Example"))
-        self.form.addRow(self.sample)
+        self.fixed.addWidget(label(_("Example"), "field"))
+        self.fixed.addWidget(self.sample)
 
         def choice(name, text):
             return self.field(text, Segments(CHOICES[name], getattr(config, name), text))
 
+        self.heading(_("Format"))
         self.entry = choice("entry", _("Save entries as"))
+        self.gap = choice("gap", _("Between entries"))
+        self.insert = choice("insert", _("Add entries to the"))
+        self.heading(_("Date and time"))
         self.stamp = choice("stamp", _("Add the time"))
         self.stamp_place = choice("stamp_place", _("Time goes on"))
-        self.date_format = self.field(
-            _("Date format"), combo(CHOICES["date_format"], config.date_format)
-        )
+        self.date_format = choice("date_format", _("Date format"))
         clock = "12" if config.clock12 else "24"
         self.clock = self.field(
             _("Clock"), Segments({"24": _("24-hour"), "12": _("12-hour")}, clock, _("Clock"))
         )
-        self.insert = choice("insert", _("Add entries to the"))
-        self.gap = choice("gap", _("Between entries"))
-        for control in (
-            self.entry,
-            self.stamp,
-            self.stamp_place,
-            self.clock,
-            self.insert,
-            self.gap,
-        ):
+        for control in self.findChildren(Segments):
             control.changed.connect(self.show_sample)
-        self.date_format.currentIndexChanged.connect(self.show_sample)
         self.show_sample()
 
     def changes(self):
@@ -66,7 +57,7 @@ class EntriesPage(Page):
             "entry": self.entry.value(),
             "stamp": self.stamp.value(),
             "stamp_place": self.stamp_place.value(),
-            "date_format": self.date_format.currentData(),
+            "date_format": self.date_format.value(),
             "clock12": self.clock.value() == "12",
             "insert": self.insert.value(),
             "gap": self.gap.value(),
@@ -80,9 +71,9 @@ class EntriesPage(Page):
         text = join_entry(first, second, gap=config.gap, insert=config.insert)
         self.sample.setText(text.rstrip())
         # Rows without an effect would only raise questions.
-        self.form.setRowVisible(self.stamp_place, config.stamp != "off")
-        self.form.setRowVisible(self.clock, config.stamp != "off")
-        self.form.setRowVisible(self.date_format, config.stamp == "datetime")
+        self.show_row(self.stamp_place, config.stamp != "off")
+        self.show_row(self.clock, config.stamp != "off")
+        self.show_row(self.date_format, config.stamp == "datetime")
 
 
 class AppearancePage(Page):
@@ -99,17 +90,20 @@ class AppearancePage(Page):
         self.theme = Swatches(config.theme, themes=True)
         self.accent = Swatches(config.accent)
         self.family = QFontComboBox()
-        self.family.setCurrentFont(QFont(config.family) if config.family else self.dialog.font())
+        self.family.setCurrentFont(chosen(config.family))
         self.family.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         self.size_box = number("size", config.size, " pt")
         self.corners = number("corners", config.corners, " px", 2)
         self.opacity = number("opacity", config.opacity, " %", 5)
-        self.form.addRow(self.preview)
+        self.fixed.addWidget(self.preview)
+        self.heading(_("Theme"))
         self.form.addRow(self.theme)
-        self.accent_title = self.heading("")
+        self.accent_title = label("", wrap=True)
+        self.form.addRow(self.accent_title)
         self.form.addRow(self.accent)
+        self.heading(_("Text and shape"))
         self.field(_("Font"), self.family)
         self.field(_("Text size"), self.size_box)
         self.field(_("Rounded corners"), self.corners)
@@ -124,10 +118,12 @@ class AppearancePage(Page):
             changed.connect(self.look_changed)
 
     def changes(self):
+        family = self.family.currentFont().family()
         return {
             "theme": self.theme.value(),
             "accent": self.accent.value(),
-            "family": self.family.currentFont().family(),
+            # An untouched choice follows the app, also when its font changes one day.
+            "family": "" if family == FAMILY else family,
             "size": self.size_box.value(),
             "corners": self.corners.value(),
             "opacity": self.opacity.value(),
@@ -136,7 +132,7 @@ class AppearancePage(Page):
     def refresh(self):
         c = active_colors(self)
         for control in (self.accent, self.accent_title):
-            control.setVisible(not c.contrast)
+            self.show_row(control, not c.contrast)
         self.accent.setEnabled(not c.contrast)
         self.accent_title.setText(_("Accent color") + "  ·  " + _(ACCENT_NAMES[self.accent.key()]))
         size = self.size_box.value()
@@ -213,57 +209,6 @@ class AccessibilityPage(Page):
             "animate": self.animate.isChecked(),
             "hints": self.show_hints.isChecked(),
         }
-
-
-SHORTCUTS = [
-    (N_("New line"), "Shift+Enter"),
-    (N_("Save"), "Ctrl+S"),
-    (N_("Hide"), "Esc"),
-    (N_("Choose a note"), "Ctrl+K"),
-    (N_("Switch to a recent note"), "Ctrl+1 … 9"),
-    (N_("Undo the last save"), "Ctrl+Shift+Z"),
-    (N_("Bold, italic"), "Ctrl+B, I"),
-    (N_("Checkbox"), "Ctrl+L"),
-    (N_("Text size"), "Ctrl  +  −  0"),
-    (N_("Open notes"), "Ctrl+O"),
-    (N_("Settings"), "Ctrl+,"),
-    (N_("Quit"), "Ctrl+Q"),
-]
-
-
-class ShortcutsPage(Page):
-    title = N_("Shortcuts")
-    glyph = "keyboard"
-
-    def build(self):
-        config = self.config
-        self.key = QKeySequenceEdit(QKeySequence(config.hotkey))
-        self.key.setMaximumSequenceLength(1)
-        self.enter = Segments(
-            {"enter": "Enter", "ctrl": "Ctrl+Enter"},
-            "enter" if config.enter else "ctrl",
-            _("Save and hide"),
-        )
-        if WINDOWS:
-            self.field(_("Open Quick Notes"), self.key)
-            self.form.addRow(hint(_("Click the box, then press the keys you want.")))
-        else:
-            self.form.addRow(
-                hint(_("Assign a key to Quick Notes in your desktop's shortcut settings."))
-            )
-        self.field(_("Save and hide"), self.enter)
-        self.heading(_("In the note window"))
-        for name, key in SHORTCUTS:
-            row = QHBoxLayout()
-            row.addWidget(label(_(name), wrap=True), 1)
-            row.addWidget(label(key, "keycap"))
-            self.form.addRow(row)
-
-    def changes(self):
-        found: dict[str, object] = {"enter": self.enter.value() == "enter"}
-        if WINDOWS:
-            found["hotkey"] = self.key.keySequence().toString()
-        return found
 
 
 class GeneralPage(Page):

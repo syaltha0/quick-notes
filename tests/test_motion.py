@@ -147,6 +147,18 @@ def test_toast_leaves_on_time_waits_for_the_pointer_and_acts(note, monkeypatch):
     assert acts == ["undo", "open"] and not note.isVisible()
 
 
+def test_time_line_moves_in_small_steps(note, monkeypatch):
+    monkeypatch.setitem(toast.SHOW_MS, "saved", 1000)
+    monkeypatch.setattr(note, "underMouse", lambda: False)
+    parts = []
+    monkeypatch.setattr(note.line, "show_part", parts.append)
+    note.present("saved", "Saved", "Note", Options(""))
+    QTest.qWait(500)
+    steps = [a - b for a, b in zip(parts, parts[1:], strict=False)]
+    assert len(parts) > 15 and all(step >= 0 for step in steps)
+    assert 0.3 < parts[-1] < 0.6
+
+
 def test_new_toast_replaces_a_leaving_one(moving, note):
     note.present("saved", "Saved", "One", Options(""))
     QTest.qWait(SLOW)

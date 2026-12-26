@@ -1,10 +1,11 @@
 """Plain-text editor with light Markdown help. Every edit stays a single undo step."""
 
 import re
+from collections.abc import Callable
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QPlainTextEdit
+from PySide6.QtGui import QKeyEvent, QTextCursor
+from PySide6.QtWidgets import QMenu, QPlainTextEdit
 
 LIST_LINE = re.compile(r"(\s*)(?:([-*+])( \[[ xX]\])?|(\d{1,8})([.)])) (.*)")
 
@@ -14,7 +15,22 @@ class Editor(QPlainTextEdit):
     zoom = Signal(int)
     enter_saves = True
 
+    def __init__(self):
+        super().__init__()
+        # Asked first about keys held with Alt, which may stand for a note.
+        self.claims_key: Callable[[QKeyEvent], bool] = lambda event: False
+        self.dress: Callable[[QMenu], None] = lambda menu: None
+
+    def contextMenuEvent(self, event):
+        menu = self.createStandardContextMenu()
+        self.dress(menu)
+        menu.exec(event.globalPos())
+        menu.deleteLater()
+
     def keyPressEvent(self, event):
+        if self.claims_key(event):
+            event.accept()
+            return
         mods = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
         control = mods == Qt.KeyboardModifier.ControlModifier
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):

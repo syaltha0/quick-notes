@@ -2,6 +2,7 @@
 
 from PySide6.QtCore import (
     QEvent,
+    QObject,
     QRect,
     QRectF,
     QSize,
@@ -174,6 +175,41 @@ class Switch(QCheckBox):
         p.end()
 
 
+class FocusWatch(QObject):
+    """Mark focus that came from the keyboard. A ring after a mouse click is only noise."""
+
+    KEYBOARD = (
+        Qt.FocusReason.TabFocusReason,
+        Qt.FocusReason.BacktabFocusReason,
+        Qt.FocusReason.ShortcutFocusReason,
+    )
+    KEEP = (Qt.FocusReason.PopupFocusReason, Qt.FocusReason.ActiveWindowFocusReason)
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.FocusIn and event.reason() not in self.KEEP:
+            self.mark(obj, event.reason() in self.KEYBOARD)
+        elif event.type() == QEvent.Type.KeyPress and obj.hasFocus():
+            # Arrow keys move inside a group without a focus reason of their own.
+            self.mark(obj, True)
+        return False
+
+    @staticmethod
+    def mark(widget, active):
+        if bool(widget.property("keyboard")) != active:
+            widget.setProperty("keyboard", active)
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+            widget.update()
+
+
+def watch_focus(root: QWidget) -> None:
+    watch = root.findChild(FocusWatch) or FocusWatch(root)
+    for widget in root.findChildren(QWidget):
+        if widget.focusPolicy() != Qt.FocusPolicy.NoFocus:
+            # Installing the same filter again only moves it to the front.
+            widget.installEventFilter(watch)
+
+
 class Glider(QWidget):
     """The highlight behind the chosen button. It slides to the next choice."""
 
@@ -207,7 +243,7 @@ class Glider(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(QPen(QColor(c.line), 1) if self.raised else Qt.PenStyle.NoPen)
-        p.setBrush(QColor(c.paper if self.raised else c.soft))
+        p.setBrush(QColor(c.soft))
         p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8)
         p.end()
 

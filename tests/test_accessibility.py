@@ -4,12 +4,13 @@ import pytest
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QAccessible
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QAbstractButton, QApplication, QScrollArea, QWidget
+from PySide6.QtWidgets import QAbstractButton, QApplication, QWidget
 
 from quicknotes.core import i18n
 from quicknotes.core.options import Options
 from quicknotes.ui.picker import NotePicker
 from quicknotes.ui.settings import Settings
+from quicknotes.ui.settings.page import Page
 from quicknotes.ui.window import NoteWindow
 
 AREA = QRect(0, 0, 1280, 800)
@@ -147,5 +148,18 @@ def test_long_pages_scroll_from_the_keyboard(app, window):
     app.processEvents()
     press(Qt.Key.Key_PageDown)
     page = dialog.pages.currentWidget()
-    assert isinstance(page, QScrollArea) and page.verticalScrollBar().value() > 0
+    assert isinstance(page, Page) and page.area.verticalScrollBar().value() > 0
+    dialog.reject()
+
+
+def test_a_mouse_click_leaves_no_focus_ring(app, window):
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.show()
+    dialog.activateWindow()
+    button = dialog.nav.button(3)
+    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+    app.processEvents()
+    assert button.hasFocus() and not button.property("keyboard")
+    press(Qt.Key.Key_Down)
+    assert dialog.nav.button(4).hasFocus() or button.property("keyboard")
     dialog.reject()

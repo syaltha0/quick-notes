@@ -30,9 +30,9 @@ from .pages import (
     AppearancePage,
     EntriesPage,
     GeneralPage,
-    ShortcutsPage,
     WindowPage,
 )
+from .shortcuts import ShortcutsPage
 
 # The section that shows updates.
 ABOUT = 7
@@ -40,7 +40,7 @@ ABOUT = 7
 
 class Settings(Panel):
     def __init__(self, parent, config: Options, apply: Callable[[Options, bool], None]):
-        super().__init__(parent, _("Settings"), "settings", 712, 588)
+        super().__init__(parent, _("Settings"), "settings", 880, 810)
         self.config = config
         self.apply_config = apply
         self.data = parent.data
@@ -66,7 +66,8 @@ class Settings(Panel):
         self.add_sections()
         self.add_buttons()
         for choice in self.findChildren(QComboBox):
-            ChoiceList(choice, self)
+            if not isinstance(choice.view(), ChoiceList):
+                ChoiceList(choice, self)
         self.notes.working.connect(self.wait)
         self.notes.signed_in.connect(self.commit)
         self.notes.mode.changed.connect(self.error.clear)
@@ -76,7 +77,9 @@ class Settings(Panel):
 
     def add_sections(self):
         middle = QHBoxLayout()
-        middle.setSpacing(14)
+        middle.setSpacing(18)
+        # The title stands above the section names, its symbol above theirs.
+        self.header.setContentsMargins(8, 0, 0, 0)
         side = self.side = QVBoxLayout()
         self.nav = QButtonGroup(self)
         self.pages = QStackedWidget()
@@ -120,7 +123,7 @@ class Settings(Panel):
     def arrange(self):
         """Collapse the section list to icons when the display is narrow."""
         room = self.width() - self.surface.extra().width()
-        compact = room < 690
+        compact = room < 760
         entries = self.nav.buttons()
         widest = max(e.fontMetrics().horizontalAdvance(e.toolTip()) for e in entries)
         margins = self.surface.body.contentsMargins()
@@ -128,13 +131,13 @@ class Settings(Panel):
         tall = self.height() - margins.top() - margins.bottom()
         tall = (tall - 78 - 2 * self.surface.body.spacing()) // len(entries)
         self.side.setSpacing(2 if tall > 28 else 0)
-        tall = max(24, min(39, tall - self.side.spacing()))
+        tall = max(24, min(42, tall - self.side.spacing()))
         for entry in entries:
             entry.setFixedHeight(tall)
             entry.setText("" if compact else f"  {entry.toolTip()}")
-            entry.setFixedWidth(41 if compact else round(widest * 1.08) + 58)
+            entry.setFixedWidth(41 if compact else max(178, round(widest * 1.08) + 58))
         for page in self.sections:
-            page.set_narrow(room < 420)
+            page.set_narrow(room < 460)
         self.color_nav()
 
     def color_nav(self):

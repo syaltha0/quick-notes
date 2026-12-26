@@ -3,7 +3,7 @@
 import sys
 from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QElapsedTimer, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 
@@ -147,7 +147,9 @@ class Toast(QWidget):
         body.addLayout(row)
         self.line = TimeLeft()
         body.addWidget(self.line)
-        self.clock = QTimer(self, interval=40)
+        # The line follows the time that really passed, so a late frame never shows as a jump.
+        self.clock = QTimer(self, interval=8, timerType=Qt.TimerType.PreciseTimer)
+        self.passed = QElapsedTimer()
         self.clock.timeout.connect(self.tick)
         self.total = self.left = 1
 
@@ -190,6 +192,7 @@ class Toast(QWidget):
         if not returning:
             motion.enter(self, offset=QPoint(28, 0))
         self.mark.play(kind, c)
+        self.passed.start()
         self.clock.start()
         announce(self, f"{title}. {text}")
 
@@ -219,7 +222,8 @@ class Toast(QWidget):
             # Reading or reaching for a button takes as long as it takes.
             self.left = self.total
         else:
-            self.left -= self.clock.interval()
+            self.left -= self.passed.elapsed()
+        self.passed.restart()
         self.line.show_part(max(0.0, self.left / self.total))
         if self.left <= 0:
             self.dismiss()

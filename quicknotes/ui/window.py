@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QCursor, QDesktopServices, QFont, QKeySequence, QShortcut
+from PySide6.QtGui import QCursor, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QMessageBox, QWidget
 
 from ..core.cloud import CloudError, server_url
@@ -15,16 +15,25 @@ from ..core.names import expand_name, note_name
 from ..core.notes import prepare_folder
 from ..core.options import RANGES, Options, save_options
 from ..core.state import Draft, State
-from ..system.desktop import Hotkey, focus, set_startup, starts_at_login
+from ..system.desktop import (
+    Hotkey,
+    NoteHotkeys,
+    focus,
+    pressed_key,
+    set_startup,
+    starts_at_login,
+)
 from . import motion
 from .capture_button import CaptureButton
-from .controls import announce, label, tool
+from .controls import announce, label, tool, watch_focus
 from .editor import Editor
+from .fonts import chosen
 from .panel import Surface
 from .picker import NotePicker
+from .placement import place
 from .saving import Entry, Saver, explain
 from .settings import Settings
-from .style import colors, icon, logo, palette, sheet
+from .style import colors, dress_menu, icon, logo, palette, sheet
 from .updater import Updater
 
 
@@ -49,6 +58,7 @@ class NoteWindow(QWidget):
         self.layer: motion.Cover | None = None
         self.wayland = QApplication.platformName().startswith("wayland")
         self.hotkey = Hotkey(self.reveal)
+        self.note_hotkeys = NoteHotkeys(self.open_by_key)
         self.draft_timer = QTimer(self, singleShot=True, interval=500)
         self.draft_timer.timeout.connect(self.write_draft)
         self.build()
@@ -96,6 +106,8 @@ class NoteWindow(QWidget):
         self.editor.document().setDocumentMargin(2)
         self.editor.submit.connect(self.save)
         self.editor.zoom.connect(self.zoom)
+        self.editor.claims_key = self.select_by_key
+        self.editor.dress = lambda menu: dress_menu(menu, colors(self.config))
         content.addWidget(self.editor, 1)
         rule = QFrame()
         rule.setObjectName("rule")
@@ -134,6 +146,7 @@ class NoteWindow(QWidget):
         order = [self.editor, self.folder, self.submit, self.prefs, self.close_button]
         for first, second in zip(order, order[1:], strict=False):
             QWidget.setTabOrder(first, second)
+        watch_focus(self)
 
     def connect_saver(self):
         saver = self.saver
@@ -198,8 +211,7 @@ class NoteWindow(QWidget):
             self.setWindowOpacity(self.config.opacity / 100)
 
     def apply_font(self):
-        font = QFont(self.config.family) if self.config.family else QFont(self.font())
-        font.setPointSize(self.config.size)
+        font = chosen(self.config.family, self.config.size)
         self.editor.setFont(font)
         # Qt draws the empty-state text using the viewport's own style font.
         self.editor.viewport().setFont(font)
@@ -239,24 +251,7 @@ class NoteWindow(QWidget):
         self.setFixedSize(size.boundedTo(area.size()))
         self.update_target()
         if not self.wayland:
-            self.move(self.place(area))
-
-    def place(self, area: QRect) -> QPoint:
-        frame = self.rect()
-        frame.moveCenter(area.center())
-        position = self.config.position
-        if position == "top":
-            frame.moveTop(area.top() + 12)
-        elif position == "corner":
-            frame.moveBottomRight(area.bottomRight())
-        elif position == "cursor":
-            frame.moveCenter(QCursor.pos() + QPoint(0, frame.height() // 3))
-        elif position == "last" and self.state.spot:
-            frame.moveTopLeft(QPoint(*self.state.spot))
-        return QPoint(
-            max(area.left(), min(frame.left(), area.right() + 1 - frame.width())),
-            max(area.top(), min(frame.top(), area.bottom() + 1 - frame.height())),
-        )
+            self.move(place(self.config.position, self.rect(), area, self.state.spot))
 
     def refit(self):
         if self.isVisible() and not self.leaving:
@@ -371,6 +366,10 @@ class NoteWindow(QWidget):
             self.windowHandle().startSystemMove()
         super().mousePressEvent(event)
 
+    def keyPressEvent(self, event):
+        if not self.select_by_key(event):
+            super().keyPressEvent(event)
+
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QEvent.Type.ActivationChange and not self.isActiveWindow():
@@ -483,12 +482,9 @@ class NoteWindow(QWidget):
         self.reveal()
         self.warn(
             _("The note was not saved"),
-            _("Your text is still here.") + "\n\n" + self.explain(error),
+            _("Your text is still here.") + "\n\n" + explain(error, remote=self.config.remote),
         )
         self.editor.setFocus()
-
-    def explain(self, error: Exception) -> str:
-        return explain(error, remote=self.config.remote)
 
     def warn(self, title: str, text: str):
         QMessageBox.warning(self, title, text)
@@ -516,7 +512,7 @@ class NoteWindow(QWidget):
     def undo_failed(self, error: Exception):
         self.status.clear()
         self.reveal()
-        self.warn(_("The save was not undone"), self.explain(error))
+        self.warn(_("The save was not undone"), explain(error, remote=self.config.remote))
 
     def send_waiting(self):
         self.reporting = True
@@ -535,7 +531,7 @@ class NoteWindow(QWidget):
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(_("Entries are still waiting"))
-        box.setText(self.explain(error))
+        box.setText(explain(error, remote=self.config.remote))
         take = box.addButton(_("Edit the first one"), QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Close)
         box.exec()
@@ -570,6 +566,46 @@ class NoteWindow(QWidget):
         self.update_target()
         self.write_draft()
 
+    def select_by_key(self, event) -> bool:
+        """Alt and a note's own key choose that note while the window is open."""
+        if event.modifiers() != Qt.KeyboardModifier.AltModifier or self.saver.locked:
+            return False
+        name = self.config.note_keys.get(pressed_key(event, self.config.note_keys))
+        if not name:
+            return False
+        self.set_target(name)
+        announce(self.folder, self.folder.accessibleName())
+        return True
+
+    def open_by_key(self, char: str):
+        self.open_note(self.config.note_keys.get(char, ""))
+
+    def open_note(self, name: str):
+        """Open the window with this note as the target. Raises ValueError for a bad name."""
+        if name and not self.saver.locked:
+            self.target = note_name(name, remote=self.config.remote)
+        self.reveal()
+        if name and self.isVisible():
+            self.write_draft()
+
+    def bind_note_keys(self):
+        keys = self.config.note_keys if self.config.note_keys_everywhere else {}
+        self.note_hotkeys.bind(self.config.hotkey, keys)
+
+    def store(self, config: Options) -> bool:
+        """Save a change made outside the settings window."""
+        try:
+            save_options(self.data / "settings.json", config)
+        except OSError as error:
+            self.warn(_("Settings could not be saved"), str(error))
+            return False
+        self.config = config
+        return True
+
+    def give_key(self, keys: dict[str, str]):
+        if self.store(replace(self.config, note_keys=keys)):
+            self.bind_note_keys()
+
     def jump(self, slot: int):
         names = self.state.recent(self.config)
         if not self.saver.locked and slot <= len(names):
@@ -580,6 +616,7 @@ class NoteWindow(QWidget):
         if self.saver.locked:
             return
         dialog = NotePicker(self, self.config, self.target, self.state.recent(self.config)[1:])
+        dialog.keys_changed.connect(self.give_key)
         if dialog.exec() and dialog.notes.currentItem():
             target = dialog.selected()
             if dialog.default.isChecked():
@@ -589,13 +626,7 @@ class NoteWindow(QWidget):
         self.editor.setFocus()
 
     def make_default(self, target: str):
-        config = replace(self.config, default_note=target)
-        try:
-            save_options(self.data / "settings.json", config)
-        except OSError as error:
-            self.warn(_("The default note was not changed"), str(error))
-            return
-        self.config = config
+        self.store(replace(self.config, default_note=target))
 
     def open_folder(self):
         try:
@@ -633,6 +664,7 @@ class NoteWindow(QWidget):
         if any(getattr(config, name) != getattr(self.config, name) for name in location):
             self.target = config.default_note
         self.config = config
+        self.bind_note_keys()
         self.write_draft()
 
     def settings(self, section: int = 0):

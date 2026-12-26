@@ -1,11 +1,12 @@
 """The user's preferences. They never live in the synchronized folder."""
 
 import json
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
 from .files import atomic_write
 from .i18n import N_, _
+from .keys import valid_keys
 from .names import note_name
 
 # Settings store language-neutral identifiers. The labels are translated when shown.
@@ -74,6 +75,8 @@ class Options:
     remote: bool = False
     server: str = ""
     username: str = ""
+    note_keys: dict[str, str] = field(default_factory=dict)
+    note_keys_everywhere: bool = True
 
 
 def default_folder() -> Path:
@@ -99,8 +102,8 @@ def load_options(path: Path) -> Options:
     if not isinstance(values, dict):
         raise ValueError("settings.json is not an object")
     valid = {}
-    for field in fields(defaults):
-        name, value = field.name, values.get(field.name)
+    for option in fields(defaults):
+        name, value = option.name, values.get(option.name)
         if type(value) is not type(getattr(defaults, name)):
             continue
         if name in CHOICES and value not in CHOICES[name]:
@@ -109,6 +112,7 @@ def load_options(path: Path) -> Options:
             continue
         valid[name] = value
     config = Options(**(asdict(defaults) | valid))
+    config = replace(config, note_keys=valid_keys(config.note_keys, remote=config.remote))
     if not Path(config.folder).is_absolute():
         config = replace(config, folder=defaults.folder)
     try:
