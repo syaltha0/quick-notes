@@ -6,6 +6,7 @@ This module loads only Qt's core and network parts, so a second launch answers q
 import argparse
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from .. import __version__
 from ..core.i18n import _
 
 MAX_MESSAGE = 1024 * 1024
+TOKEN = "XDG_ACTIVATION_TOKEN"
 
 
 def parse(argv: list[str]) -> argparse.Namespace:
@@ -55,6 +57,9 @@ def claim(data: Path) -> QLockFile | None:
 
 
 def send(data: Path, command: dict[str, str]) -> None:
+    token = os.environ.get(TOKEN)
+    if token:
+        command = command | {"token": token}
     client = QLocalSocket()
     answered = False
     for _attempt in range(20):

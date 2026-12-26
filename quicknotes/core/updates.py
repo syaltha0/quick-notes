@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -22,6 +23,7 @@ from pathlib import Path
 from .. import __version__
 from .i18n import _
 from .log import log, reason
+from .packaged import DATA, appimage, frozen, portable_data
 
 REPOSITORY = "https://github.com/syaltha0/quick-notes"
 API = "https://api.github.com/repos/syaltha0/quick-notes/releases/latest"
@@ -48,16 +50,29 @@ def number(version: str) -> tuple[int, ...]:
 
 
 def install_kind() -> str:
-    """How this copy was installed: "windows", "linux" or "manual" for a source checkout."""
-    if sys.platform == "win32" and getattr(sys, "frozen", False):
-        return "windows"
+    """How this copy was installed, which decides how it is updated.
+
+    "manual" copies belong to a package manager or a source checkout, so only the page is offered.
+    """
+    if sys.platform == "win32":
+        if not frozen():
+            return "manual"
+        installed = (Path(sys.executable).parent / "unins000.exe").is_file()
+        return "setup" if installed else "portable"
+    image = appimage()
+    if image:
+        return "appimage" if os.access(image.parent, os.W_OK) else "manual"
     home = Path(__file__).resolve().parents[2]
-    if sys.platform.startswith("linux") and home.name == "quick-notes":
-        return "manual" if (home / "pyproject.toml").exists() else "linux"
-    return "manual"
+    own = home.name == "quick-notes" and not (home / "pyproject.toml").exists()
+    return "linux" if own and not frozen() and os.access(home, os.W_OK) else "manual"
 
 
-ASSETS = {"windows": "QuickNotes-Windows.zip", "linux": "QuickNotes-Linux.tar.gz"}
+ASSETS = {
+    "setup": "QuickNotes-Setup.exe",
+    "portable": "QuickNotes-Portable.zip",
+    "appimage": "QuickNotes-x86_64.AppImage",
+    "linux": "QuickNotes-Linux.tar.gz",
+}
 
 
 def fetch(url: str, timeout: float = 15):
@@ -150,8 +165,14 @@ def unpack(archive: Path) -> Path:
     return ready
 
 
+def staging(data: Path) -> Path:
+    # The data of a portable copy lies inside the folder that is about to be replaced.
+    return Path(tempfile.gettempdir()) / "QuickNotes-update" if portable_data() else data / "update"
+
+
 def prepare(release: Release, data: Path, progress: Callable[[int], object]) -> Path:
-    return unpack(download(release, data / "update", progress))
+    file = download(release, staging(data), progress)
+    return unpack(file) if file.name.endswith((".zip", ".tar.gz")) else file
 
 
 def start(command: list[str], folder: Path) -> None:
@@ -166,17 +187,46 @@ def start(command: list[str], folder: Path) -> None:
 
 def hand_over(ready: Path) -> None:
     """Start the installer of the new version. The caller must exit right after."""
-    if install_kind() == "windows":
+    kind = install_kind()
+    if kind == "setup":
+        # Keeps the folder and the choices of the first installation and starts the app again.
+        start([str(ready), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATE"], ready.parent)
+        return
+    if kind == "portable":
         target = Path(sys.executable).parent
         start([str(ready / f"{APP}.exe"), "--finish-update", str(target)], ready)
+        return
+    image = appimage()
+    if image:
+        replace_image(ready, image)
+        start([str(image), "--background"], image.parent)
         return
     main = Path(__file__).resolve().parents[2] / "main.py"
     subprocess.run([sys.executable, "install_linux.py"], cwd=ready, check=True, timeout=120)
     start([sys.executable, str(main), "--background"], main.parent)
 
 
+def replace_image(ready: Path, image: Path) -> None:
+    """Swap the file in one step. The running copy keeps the old one open until it ends."""
+    fresh = image.with_name(image.name + ".new")
+    try:
+        shutil.copyfile(ready, fresh)
+        fresh.chmod(0o755)
+        fresh.replace(image)
+    finally:
+        fresh.unlink(missing_ok=True)
+
+
 def beside(folder: Path) -> Path:
     return folder.with_name(folder.name + ".old")
+
+
+def drop(kept: Path) -> None:
+    """Delete a replaced version, unless an interrupted update left the user's data in it."""
+    if (kept / DATA).is_dir():
+        kept.rename(kept.with_name(f"{kept.name}-{time.time_ns()}"))
+    else:
+        shutil.rmtree(kept, ignore_errors=True)
 
 
 def replace_folder(source: Path, target: Path, patience: float = 30) -> None:
@@ -185,7 +235,7 @@ def replace_folder(source: Path, target: Path, patience: float = 30) -> None:
     deadline = time.monotonic() + patience
     while True:
         try:
-            shutil.rmtree(kept, ignore_errors=True)
+            drop(kept)
             target.rename(kept)
             break
         except OSError:
@@ -195,11 +245,14 @@ def replace_folder(source: Path, target: Path, patience: float = 30) -> None:
             time.sleep(0.3)
     try:
         shutil.copytree(source, target)
+        if (kept / DATA).is_dir():
+            shutil.rmtree(target / DATA, ignore_errors=True)
+            (kept / DATA).rename(target / DATA)
     except OSError:
         shutil.rmtree(target, ignore_errors=True)
         kept.rename(target)
         raise
-    shutil.rmtree(kept, ignore_errors=True)
+    drop(kept)
 
 
 def finish(target: Path) -> None:
@@ -217,7 +270,8 @@ def finish(target: Path) -> None:
 
 def clean(data: Path) -> None:
     """Remove what a finished update left behind."""
-    shutil.rmtree(data / "update", ignore_errors=True)
-    if install_kind() == "windows":
+    shutil.rmtree(staging(data), ignore_errors=True)
+    kept = beside(Path(sys.executable).parent)
+    if install_kind() == "portable" and not (kept / DATA).is_dir():
         # Left when the previous version was still closing during the swap.
-        shutil.rmtree(beside(Path(sys.executable).parent), ignore_errors=True)
+        shutil.rmtree(kept, ignore_errors=True)

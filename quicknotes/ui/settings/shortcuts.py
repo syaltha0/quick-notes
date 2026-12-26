@@ -1,9 +1,12 @@
 """The opening shortcut and a list of the fixed keys."""
 
+import shlex
+
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QKeySequenceEdit, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QKeySequenceEdit, QLineEdit, QWidget
 
 from ...core.i18n import N_, _
+from ...core.packaged import short_command
 from ...system.desktop import WINDOWS
 from ..controls import Segments, hint, label
 from .page import Page
@@ -47,6 +50,10 @@ class ShortcutsPage(Page):
             self.form.addRow(
                 hint(_("Assign a key to Quick Notes in your desktop's shortcut settings."))
             )
+            command = QLineEdit(shlex.join(short_command()))
+            command.setReadOnly(True)
+            command.setCursorPosition(0)
+            self.field(_("Command"), command)
         self.field(_("Save and hide"), self.enter)
         self.heading(_("In the note window"))
         self.cells = []

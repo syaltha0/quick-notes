@@ -1,11 +1,19 @@
 """Build the Windows program folder. Run from the repository root:
 
-uv run tools/build_windows.py [destination]
+uv run tools/build_windows.py [destination] [--packages]
+
+With --packages, the installer and the portable archive are made too. That needs Inno Setup 6.
 """
 
+import os
+import shutil
+import struct
+import subprocess
 import sys
 from pathlib import Path
 
+# Offscreen, a picture has as many pixels as asked for, whatever the scale of this display.
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import PyInstaller.__main__
@@ -13,6 +21,7 @@ from PySide6.QtWidgets import QApplication
 
 from quicknotes import __version__
 from quicknotes.ui.style import logo
+from quicknotes.ui.thumbnails import png
 
 # Shipped by the Qt hooks but never loaded by this app. The software OpenGL library alone is 20 MB.
 UNUSED = (
@@ -62,13 +71,68 @@ def trim(folder: Path) -> None:
             path.unlink()
 
 
+PORTABLE = """This folder makes this copy of Quick Notes portable.
+
+Settings, drafts, waiting entries and the log are kept here. Your notes stay in the folder you
+choose, and a Nextcloud app password stays in Windows Credential Manager.
+"""
+
+
+def write_icon(path: Path) -> None:
+    """One sharp picture for every size Windows asks for."""
+    pictures = []
+    for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+        picture = logo(size).pixmap(size, size).toImage()
+        if picture.width() != size:
+            raise OSError("The icon could not be written.")
+        pictures.append((size % 256, png(picture)))
+    offset = 6 + 16 * len(pictures)
+    head, body = struct.pack("<3H", 0, 1, len(pictures)), b""
+    for size, data in pictures:
+        head += struct.pack("<4B2H2I", size, size, 0, 0, 1, 32, len(data), offset + len(body))
+        body += data
+    path.write_bytes(head + body)
+
+
+def compiler() -> str:
+    found = shutil.which("ISCC")
+    places = [os.environ.get("LOCALAPPDATA", "") + r"\Programs", os.environ["ProgramFiles(x86)"]]
+    for place in places:
+        found = found or shutil.which("ISCC", path=place + r"\Inno Setup 6")
+    if not found:
+        raise SystemExit("Inno Setup 6 is missing. Get it from https://jrsoftware.org/isdl.php")
+    return found
+
+
+def pack(destination: Path) -> None:
+    source = (destination / "QuickNotes").resolve()
+    out = destination.resolve()
+    subprocess.run(
+        [
+            compiler(),
+            "/Q",
+            f"/DVersion={__version__}",
+            f"/DSource={source}",
+            f"/DOut={out}",
+            str(Path("packaging/windows.iss").resolve()),
+        ],
+        check=True,
+    )
+    portable = Path("build/portable")
+    shutil.rmtree(portable, ignore_errors=True)
+    shutil.copytree(source, portable / "QuickNotes")
+    (portable / "QuickNotes/Data").mkdir()
+    (portable / "QuickNotes/Data/README.txt").write_text(PORTABLE, encoding="utf-8")
+    shutil.make_archive(str(out / "QuickNotes-Portable"), "zip", portable, "QuickNotes")
+    shutil.rmtree(portable)
+
+
 def build(destination: Path) -> None:
     app = QApplication([])
     work = Path("build")
     work.mkdir(exist_ok=True)
     icon = work / "QuickNotes.ico"
-    if not logo(256).pixmap(256, 256).save(str(icon), "ICO"):
-        raise OSError("The icon could not be written.")
+    write_icon(icon)
     app.quit()
     version = work / "version.txt"
     numbers = (*map(int, __version__.split(".")), 0)
@@ -93,4 +157,8 @@ def build(destination: Path) -> None:
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1] if len(sys.argv) > 1 else "dist"))
+    places = [a for a in sys.argv[1:] if not a.startswith("--")]
+    destination = Path(places[0] if places else "dist")
+    build(destination)
+    if "--packages" in sys.argv:
+        pack(destination)

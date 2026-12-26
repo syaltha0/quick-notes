@@ -5,11 +5,12 @@ from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QStandardPaths
 
-from quicknotes.core import i18n
+from quicknotes.core import i18n, packaged
 from quicknotes.system.instance import claim, message, parse, send
 
 
 def main(argv: list[str]) -> int:
+    packaged.settle_environment()
     args = parse(argv[1:])
     if args.finish_update:
         from quicknotes.core.updates import finish
@@ -19,7 +20,7 @@ def main(argv: list[str]) -> int:
     command = message(args)
     i18n.set_language("system")
     QCoreApplication.setApplicationName("Quick Notes")
-    data = Path(
+    data = packaged.portable_data() or Path(
         QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
     )
     try:

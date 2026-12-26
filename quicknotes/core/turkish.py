@@ -260,6 +260,7 @@ TURKISH = {
     "Click the box, then press the keys you want.": (
         "Kutuya tıkla, sonra istediğin tuşlara birlikte bas."
     ),
+    "Command": "Komut",
     "Assign a key to Quick Notes in your desktop's shortcut settings.": (
         "Masaüstünün kısayol ayarlarından Quick Notes'a bir tuş ata."
     ),

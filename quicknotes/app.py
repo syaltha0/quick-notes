@@ -19,9 +19,9 @@ from .core import i18n
 from .core.i18n import _
 from .core.log import details, log
 from .core.options import default_options, load_options
+from .core.packaged import launch_args
 from .core.updates import clean, hand_over, start
-from .system.desktop import launch_args
-from .system.instance import MAX_MESSAGE, serve
+from .system.instance import MAX_MESSAGE, TOKEN, serve
 from .ui.settings import ABOUT
 from .ui.setup import dress
 from .ui.style import colors, dress_menu, icon, logo
@@ -171,6 +171,10 @@ class Resident(QObject):
         except ValueError:
             return
         if isinstance(command, dict):
+            token = command.get("token")
+            if isinstance(token, str) and token:
+                # The desktop lets a window take the focus only for a launch the user asked for.
+                os.environ[TOKEN] = token
             self.execute(command)
 
     def execute(self, command):

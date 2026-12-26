@@ -33,10 +33,10 @@ def windows_archive(extra: str = "") -> bytes:
 @pytest.fixture
 def github(monkeypatch):
     """A pretend GitHub that serves one release."""
-    monkeypatch.setattr(updates, "install_kind", lambda: "windows")
+    monkeypatch.setattr(updates, "install_kind", lambda: "portable")
     content = windows_archive()
     asset = {
-        "name": "QuickNotes-Windows.zip",
+        "name": "QuickNotes-Portable.zip",
         "browser_download_url": "https://github.com/file.zip",
         "digest": "sha256:" + hashlib.sha256(content).hexdigest(),
         "size": len(content),
@@ -145,7 +145,7 @@ def test_locked_leftovers_go_with_the_next_start(tmp_path, monkeypatch):
     _new, old = folders(tmp_path)
     left = updates.beside(old)
     left.mkdir()
-    monkeypatch.setattr(updates, "install_kind", lambda: "windows")
+    monkeypatch.setattr(updates, "install_kind", lambda: "portable")
     monkeypatch.setattr(updates.sys, "executable", str(old / "QuickNotes.exe"))
     updates.clean(tmp_path)
     assert not left.exists() and old.exists()
@@ -209,7 +209,7 @@ def test_failed_daily_check_stays_quiet(github, updater):
 
 
 def test_about_page_checks_and_installs(app, github, tmp_path, monkeypatch):
-    monkeypatch.setattr("quicknotes.ui.settings.about.install_kind", lambda: "windows")
+    monkeypatch.setattr("quicknotes.ui.settings.about.install_kind", lambda: "portable")
     window = NoteWindow(Options(str(tmp_path)), tmp_path)
     ready = []
     window.updater.ready.connect(lambda: ready.append(window.updater.folder))

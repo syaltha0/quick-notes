@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from ..core.files import atomic_write
 from ..core.i18n import _
+from ..core.packaged import launch_args
 
 WINDOWS = sys.platform == "win32"
 if WINDOWS:
@@ -188,15 +189,6 @@ def starts_at_login() -> bool:
     return startup_file().is_file()
 
 
-def launch_args() -> list[str]:
-    if getattr(sys, "frozen", False):
-        return [sys.executable]
-    interpreter = Path(sys.executable)
-    if WINDOWS:
-        interpreter = interpreter.with_name("pythonw.exe")
-    return [str(interpreter), str(Path(__file__).resolve().parents[1] / "main.py")]
-
-
 def desktop_quote(value: str) -> str:
     escaped = value.replace("%", "%%")
     for char in ("\\", '"', "$", "\x60"):
@@ -232,6 +224,7 @@ def focus(window):
     if WINDOWS:
         user32.SetForegroundWindow(wintypes.HWND(int(window.winId())))
     window.activateWindow()
+    # On Wayland, Qt uses up the permission that came with the launch right here.
     if window.windowHandle():
         window.windowHandle().requestActivate()
 
