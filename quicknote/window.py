@@ -1,6 +1,8 @@
+import json
+from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -8,7 +10,6 @@ from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -19,9 +20,24 @@ from PySide6.QtWidgets import (
 )
 
 from .desktop import Hotkey, focus, set_startup, starts_at_login
-from .settings import Settings, hint
-from .storage import Options, atomic_write, prepare_folder, save_note, save_options
+from .settings import NotePicker, Settings, hint
+from .storage import Options, atomic_write, note_name, prepare_folder, save_note, save_options
 from .style import colors, icon, logo, palette, sheet
+
+
+class SaveJob(QThread):
+    """A cloud placeholder can take time to download on first access."""
+
+    def __init__(self, config, text, target):
+        super().__init__()
+        self.args = config, text, target
+        self.error = ""
+
+    def run(self):
+        try:
+            save_note(*self.args)
+        except Exception as error:
+            self.error = str(error) or type(error).__name__
 
 
 class Editor(QPlainTextEdit):
@@ -56,7 +72,9 @@ class NoteWindow(QWidget):
         super().__init__()
         self.config = config
         self.data = data
-        self.draft = data / "draft.txt"
+        self.draft = data / "draft.json"
+        self.target = config.default_note
+        self.job: SaveJob | None = None
         self.wayland = QApplication.platformName().startswith("wayland")
         self.setWindowTitle("Quick Note")
         self.setAccessibleName("Hızlı not")
@@ -116,7 +134,7 @@ class NoteWindow(QWidget):
         self.folder.setObjectName("folder")
         self.folder.setIconSize(QSize(17, 17))
         self.folder.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.folder.clicked.connect(self.folder_menu)
+        self.folder.clicked.connect(self.pick_note)
         footer.addWidget(self.folder)
         footer.addStretch()
         self.help = hint("Shift+Enter  ·  Yeni satır")
@@ -135,6 +153,7 @@ class NoteWindow(QWidget):
             ("Esc", self.dismiss),
             ("Ctrl+,", self.settings),
             ("Ctrl+O", self.open_folder),
+            ("Ctrl+K", self.pick_note),
             ("Ctrl+S", self.save),
             ("Ctrl+Q", self.quit),
         ]:
@@ -145,7 +164,15 @@ class NoteWindow(QWidget):
         QWidget.setTabOrder(self.prefs, self.close_button)
         self.restyle()
         if self.config.drafts and self.draft.exists():
-            self.editor.setPlainText(self.draft.read_text(encoding="utf-8"))
+            draft = json.loads(self.draft.read_text(encoding="utf-8"))
+            if (
+                not isinstance(draft, dict)
+                or not isinstance(draft.get("text"), str)
+                or not isinstance(draft.get("target"), str)
+            ):
+                raise ValueError("Taslak dosyası geçersiz.")
+            self.target = note_name(draft["target"])
+            self.editor.setPlainText(draft["text"])
             self.editor.moveCursor(self.editor.textCursor().MoveOperation.End)
             self.status.setText("Taslak")
         self.editor.textChanged.connect(self.changed)
@@ -162,9 +189,7 @@ class NoteWindow(QWidget):
         self.setStyleSheet(sheet(c))
         self.prefs.setIcon(icon("settings", c.muted))
         self.close_button.setIcon(icon("close", c.muted))
-        self.folder.setIcon(icon("folder", c.accent))
-        self.folder.setToolTip(self.config.folder)
-        self.folder.setAccessibleName("Not klasörü menüsü, " + self.config.folder)
+        self.folder.setIcon(icon("note", c.accent))
         self.editor.setPalette(palette(c))
         font = QFont(self.config.family) if self.config.family else QFont(self.font())
         font.setPointSize(self.config.size)
@@ -190,12 +215,7 @@ class NoteWindow(QWidget):
         height = min(max(260, self.editor.fontMetrics().height() * 5 + 152), area.height() - 48)
         self.setFixedSize(width + 36, height + 36)
         self.help.setVisible(width >= 510)
-        path = Path(self.config.folder)
-        label = path.name or str(path)
-        budget = max(50, width - self.submit.sizeHint().width() - (260 if width >= 510 else 110))
-        text = self.folder.fontMetrics().elidedText(label, Qt.TextElideMode.ElideMiddle, budget)
-        self.folder.setText(" " + text)
-        self.folder.setFixedWidth(self.folder.fontMetrics().horizontalAdvance(text) + 46)
+        self.update_target()
         if not self.wayland:
             pos = area.center() - self.rect().center()
             if self.config.position == "Üstte":
@@ -205,6 +225,18 @@ class NoteWindow(QWidget):
             self.move(pos)
         focus(self)
         self.editor.setFocus(Qt.FocusReason.ShortcutFocusReason)
+
+    def update_target(self):
+        width = self.width() - 36
+        label = self.target.removesuffix(".md")
+        budget = max(50, width - self.submit.sizeHint().width() - (278 if width >= 510 else 125))
+        text = self.folder.fontMetrics().elidedText(label, Qt.TextElideMode.ElideMiddle, budget)
+        self.folder.setText(" " + text + "  ▾")
+        self.folder.setFixedWidth(
+            self.folder.fontMetrics().horizontalAdvance(self.folder.text()) + 42
+        )
+        self.folder.setToolTip(f"Not seç (Ctrl+K)\n{Path(self.config.folder) / self.target}")
+        self.folder.setAccessibleName(f"Not seç, geçerli hedef {self.target}")
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.windowHandle():
@@ -221,7 +253,10 @@ class NoteWindow(QWidget):
         try:
             text = self.editor.toPlainText()
             if text and self.config.drafts:
-                atomic_write(self.draft, text)
+                atomic_write(
+                    self.draft,
+                    json.dumps({"target": self.target, "text": text}, ensure_ascii=False),
+                )
                 self.status.setText("Taslak")
             else:
                 self.draft.unlink(missing_ok=True)
@@ -231,6 +266,10 @@ class NoteWindow(QWidget):
             return False
 
     def dismiss(self):
+        if self.job:
+            return
+        if not self.editor.toPlainText():
+            self.target = self.config.default_note
         if self.write_draft() or not self.config.drafts:
             self.hide()
 
@@ -239,6 +278,9 @@ class NoteWindow(QWidget):
         self.dismiss()
 
     def quit(self):
+        if self.job:
+            self.reveal()
+            return
         if self.editor.toPlainText() and (not self.config.drafts or not self.write_draft()):
             self.reveal()
             answer = QMessageBox.question(
@@ -253,23 +295,43 @@ class NoteWindow(QWidget):
         QApplication.quit()
 
     def save(self):
+        if self.job:
+            return
         text = self.editor.toPlainText()
         if not text.strip():
             self.status.setText("Notunu yaz")
             self.editor.setFocus()
             return
-        try:
-            save_note(self.config, text)
-        except (OSError, ValueError) as error:
+        self.write_draft()
+        self.job = SaveJob(self.config, text, self.target)
+        self.job.finished.connect(self.saved)
+        self.editor.setReadOnly(True)
+        self.status.setText("Kaydediliyor…")
+        for widget in (self.submit, self.folder, self.prefs, self.close_button):
+            widget.setEnabled(False)
+        self.job.start()
+
+    def saved(self):
+        if self.job is None:
+            return
+        error = self.job.error
+        self.job.deleteLater()
+        self.job = None
+        self.editor.setReadOnly(False)
+        for widget in (self.submit, self.folder, self.prefs, self.close_button):
+            widget.setEnabled(True)
+        if error:
+            self.status.clear()
             self.write_draft()
             QMessageBox.warning(
                 self,
                 "Not kaydedilemedi",
-                f"Metnin burada duruyor. Klasörü kontrol et veya ayarlardan başka bir klasör seç.\n\n{error}",
+                f"Metnin burada duruyor. Notun cihazda erişilebilir olduğunu kontrol et veya başka bir not seç.\n\n{error}",
             )
             self.editor.setFocus()
             return
         self.editor.clear()
+        self.target = self.config.default_note
         if not self.write_draft():
             QMessageBox.warning(
                 self,
@@ -278,12 +340,24 @@ class NoteWindow(QWidget):
             )
         self.hide()
 
-    def folder_menu(self):
-        menu = QMenu(self)
-        menu.addAction("Klasörü aç", self.open_folder)
-        menu.addAction("Kayıt yerini değiştir…", self.settings)
-        menu.exec(self.folder.mapToGlobal(self.folder.rect().bottomLeft()))
-        menu.deleteLater()
+    def pick_note(self):
+        if self.job:
+            return
+        dialog = NotePicker(self, self.config, self.target)
+        if dialog.exec() and dialog.notes.currentItem():
+            target = dialog.selected()
+            if dialog.default.isChecked():
+                config = replace(self.config, default_note=target)
+                try:
+                    save_options(self.data / "settings.json", config)
+                    self.config = config
+                except OSError as error:
+                    QMessageBox.warning(self, "Varsayılan not değiştirilemedi", str(error))
+            self.target = target
+            self.update_target()
+            self.write_draft()
+        dialog.deleteLater()
+        self.editor.setFocus()
 
     def open_folder(self):
         try:
@@ -310,10 +384,14 @@ class NoteWindow(QWidget):
             if login != was_enabled and starts_at_login() != was_enabled:
                 set_startup(was_enabled)
             raise
+        if config.folder != self.config.folder or config.default_note != self.config.default_note:
+            self.target = config.default_note
         self.config = config
         self.write_draft()
 
     def settings(self):
+        if self.job or QApplication.activeModalWidget():
+            return
         visible = self.isVisible()
         dialog = Settings(self, self.config, self.apply_options)
         if dialog.exec():

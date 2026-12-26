@@ -1,3 +1,4 @@
+import json
 import os
 from dataclasses import replace
 
@@ -5,13 +6,13 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from main import listen
 from quicknote.desktop import WINDOWS, key_codes
-from quicknote.settings import Settings
+from quicknote.settings import NotePicker, Settings
 from quicknote.storage import Options, load_options
 from quicknote.window import NoteWindow
 
@@ -19,6 +20,13 @@ from quicknote.window import NoteWindow
 @pytest.fixture(scope="module")
 def app():
     return QApplication.instance() or QApplication([])
+
+
+def wait_saved(window):
+    assert window.job is not None
+    assert window.job.wait(3000)
+    QApplication.processEvents()
+    assert window.job is None
 
 
 @pytest.fixture
@@ -43,10 +51,11 @@ def test_capture(window, app):
     assert window.editor.toPlainText() == "Türkçe\nikinci"
     QTest.keyClick(window.editor, Qt.Key.Key_Escape)
     assert not window.isVisible()
-    assert window.draft.read_text(encoding="utf-8") == "Türkçe\nikinci"
+    assert json.loads(window.draft.read_text(encoding="utf-8"))["text"] == "Türkçe\nikinci"
     window.reveal()
     app.processEvents()
     QTest.keyClick(window.editor, Qt.Key.Key_Return)
+    wait_saved(window)
     assert not window.isVisible()
     assert not window.editor.toPlainText()
     assert not window.draft.exists()
@@ -72,9 +81,10 @@ def test_save_failure_keeps_editor(window, monkeypatch):
     window.config = replace(window.config, folder=str(window.data / "offline" / "notes"))
     window.editor.setPlainText("önemli")
     window.save()
+    wait_saved(window)
     assert window.isVisible()
     assert window.editor.toPlainText() == "önemli"
-    assert window.draft.read_text(encoding="utf-8") == "önemli"
+    assert json.loads(window.draft.read_text(encoding="utf-8"))["text"] == "önemli"
 
 
 def test_settings(window, monkeypatch):
@@ -93,7 +103,36 @@ def test_settings(window, monkeypatch):
     QTest.keyClick(window.editor, Qt.Key.Key_Return)
     assert window.editor.toPlainText() == "not\n"
     QTest.keyClick(window.editor, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    wait_saved(window)
     assert not window.isVisible()
+
+
+def test_pick_once_or_persist(window):
+    folder = window.data / "notes"
+    folder.mkdir()
+    chosen = folder / "Kitaplar.md"
+    chosen.write_bytes(b"eski")
+
+    def choose(permanent=False):
+        picker = QApplication.activeModalWidget()
+        assert isinstance(picker, NotePicker)
+        picker.search.setText("kitap")
+        picker.default.setChecked(permanent)
+        picker.choose.click()
+
+    QTimer.singleShot(0, choose)
+    window.pick_note()
+    assert window.target == chosen.name
+    window.editor.setPlainText("yeni")
+    window.save()
+    window.save()
+    wait_saved(window)
+    assert chosen.read_bytes() == b"eski\n\nyeni\n"
+    assert window.target == window.config.default_note != chosen.name
+    window.reveal()
+    QTimer.singleShot(0, lambda: choose(True))
+    window.pick_note()
+    assert load_options(window.data / "settings.json").default_note == chosen.name
 
 
 def test_hotkey_codes():

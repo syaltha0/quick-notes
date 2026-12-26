@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTemporaryDir
+from PySide6.QtCore import QEvent, Qt, QTemporaryDir
 from PySide6.QtGui import QFont, QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QKeySequenceEdit,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QSpinBox,
@@ -22,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from .desktop import WINDOWS, starts_at_login
-from .storage import Options
+from .storage import DEFAULT_NOTE, Options, note_name, note_names
 from .style import ACCENTS, THEMES, colors, indicators, palette, sheet
 
 
@@ -54,6 +56,85 @@ def hint(text: str) -> QLabel:
     return label
 
 
+class NotePicker(QDialog):
+    def __init__(self, parent, config: Options, selected: str):
+        super().__init__(parent)
+        self.setWindowTitle("Not seç")
+        self.resize(420, 380)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(12)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Notlarda ada göre ara…")
+        self.search.setAccessibleName("Not adı ara")
+        layout.addWidget(self.search)
+        self.notes = QListWidget()
+        self.notes.setAccessibleName("Eklenecek not")
+        layout.addWidget(self.notes)
+        self.empty = hint("Eşleşen not yok.")
+        self.empty.hide()
+        layout.addWidget(self.empty)
+        self.default = check("Seçtiğim notu varsayılan yap", False)
+        layout.addWidget(self.default)
+        row = QHBoxLayout()
+        row.addStretch()
+        cancel = QPushButton("Vazgeç")
+        cancel.clicked.connect(self.reject)
+        row.addWidget(cancel)
+        self.choose = QPushButton("Seç")
+        self.choose.setObjectName("primary")
+        self.choose.setDefault(True)
+        self.choose.clicked.connect(self.accept)
+        row.addWidget(self.choose)
+        layout.addLayout(row)
+        names = [config.default_note, selected, *note_names(Path(config.folder))]
+        for name in dict.fromkeys(names):
+            label = name + ("   ·   Varsayılan" if name == config.default_note else "")
+            item = QListWidgetItem(label, self.notes)
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            item.setToolTip(name)
+            if name == selected:
+                self.notes.setCurrentItem(item)
+        self.notes.itemActivated.connect(self.accept)
+        self.search.textChanged.connect(self.filter_notes)
+        self.search.returnPressed.connect(self.accept_selection)
+        self.search.installEventFilter(self)
+        self.search.setFocus()
+
+    def eventFilter(self, obj, event):
+        if (
+            obj is self.search
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Up)
+        ):
+            self.notes.setFocus()
+            self.notes.keyPressEvent(event)
+            return True
+        return super().eventFilter(obj, event)
+
+    def filter_notes(self, query):
+        first = None
+        for i in range(self.notes.count()):
+            item = self.notes.item(i)
+            match = query.casefold() in item.data(Qt.ItemDataRole.UserRole).casefold()
+            item.setHidden(not match)
+            if match and first is None:
+                first = item
+        if first is None:
+            self.notes.setCurrentRow(-1)
+        else:
+            self.notes.setCurrentItem(first)
+        self.empty.setVisible(first is None)
+        self.choose.setEnabled(first is not None)
+
+    def accept_selection(self):
+        if self.choose.isEnabled() and self.notes.currentItem():
+            self.accept()
+
+    def selected(self):
+        return self.notes.currentItem().data(Qt.ItemDataRole.UserRole)
+
+
 class Settings(QDialog):
     def __init__(self, parent, config: Options, apply):
         super().__init__(parent)
@@ -83,11 +164,21 @@ class Settings(QDialog):
                 "Eşitlemek için Nextcloud veya benzeri bir uygulamanın bilgisayarındaki klasörünü seç. Önceki notlar taşınmaz."
             )
         )
-        self.suffix = combo(
-            ["Markdown (.md)", "Düz metin (.txt)"],
-            "Düz metin (.txt)" if config.suffix == ".txt" else "Markdown (.md)",
+        self.default_note = QComboBox()
+        self.default_note.setEditable(True)
+        self.default_note.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.default_note.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
-        general.addRow("Dosya biçimi", self.suffix)
+        self.default_note.setEditText(config.default_note)
+        self.reload_notes()
+        self.path.editingFinished.connect(self.reload_notes)
+        general.addRow("Varsayılan not", self.default_note)
+        general.addRow(
+            hint(
+                "Bir not seç veya yeni bir ad yaz. Kayıtlar arada bir boş satır bırakılarak aynı nota eklenir."
+            )
+        )
         self.drafts = check("Taslağı bu cihazda sakla", config.drafts)
         general.addRow(self.drafts)
         general.addRow(
@@ -139,6 +230,7 @@ class Settings(QDialog):
             ("Yeni satır", "Shift+Enter"),
             ("Gizle", "Esc"),
             ("Ayarlar", "Ctrl+,"),
+            ("Not seç", "Ctrl+K"),
             ("Not klasörünü aç", "Ctrl+O"),
             ("Kaydet", "Ctrl+S"),
         ]:
@@ -174,6 +266,15 @@ class Settings(QDialog):
         path = QFileDialog.getExistingDirectory(self, "Not klasörünü seç", self.path.text())
         if path:
             self.path.setText(path)
+            self.reload_notes()
+
+    def reload_notes(self):
+        current = self.default_note.currentText()
+        folder = Path(self.path.text().strip())
+        names = note_names(folder) if folder.is_absolute() else []
+        self.default_note.clear()
+        self.default_note.addItems(list(dict.fromkeys([DEFAULT_NOTE, *names])))
+        self.default_note.setEditText(current)
 
     def options(self):
         return Options(
@@ -188,7 +289,7 @@ class Settings(QDialog):
             drafts=self.drafts.isChecked(),
             on_top=self.on_top.isChecked(),
             enter=self.enter.currentIndex() == 0,
-            suffix=".txt" if self.suffix.currentIndex() else ".md",
+            default_note=self.default_note.currentText(),
         )
 
     def refresh(self):
@@ -205,6 +306,8 @@ class Settings(QDialog):
 
     def submit(self):
         try:
+            config = self.options()
+            self.default_note.setEditText(note_name(config.default_note))
             config = self.options()
             if not Path(config.folder).is_absolute():
                 raise ValueError("Notlar için tam bir klasör yolu seç.")

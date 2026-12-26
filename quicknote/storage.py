@@ -2,16 +2,24 @@
 
 import json
 import os
+import re
+import stat
 import tempfile
 from dataclasses import asdict, dataclass, fields
-from datetime import datetime
 from pathlib import Path
-from uuid import uuid4
+
+DEFAULT_NOTE = "Hızlı Notlar.md"
+SUFFIXES = (".md", ".txt", ".markdown", ".note")
 
 
 def default_folder() -> Path:
     cloud = Path.home() / "Nextcloud"
-    return (cloud if cloud.is_dir() else Path.home()) / "Quick Notes"
+    if cloud.is_dir():
+        for name in ("Notlar", "Notes"):
+            if (cloud / name).is_dir():
+                return cloud / name
+        return cloud / "Notes"
+    return Path.home() / "Quick Notes"
 
 
 @dataclass(frozen=True)
@@ -27,7 +35,7 @@ class Options:
     enter: bool = True
     drafts: bool = True
     on_top: bool = True
-    suffix: str = ".md"
+    default_note: str = DEFAULT_NOTE
 
 
 def load_options(path: Path) -> Options:
@@ -43,14 +51,15 @@ def load_options(path: Path) -> Options:
         if type(values.get(f.name)) is type(getattr(defaults, f.name))
     }
     config = Options(**(asdict(defaults) | valid))
-    if not Path(config.folder).is_absolute() or config.suffix not in (".md", ".txt"):
-        raise ValueError("Kayıt klasörü veya dosya türü geçersiz.")
+    if not Path(config.folder).is_absolute():
+        raise ValueError("Kayıt klasörü geçersiz.")
+    note_name(config.default_note)
     if not (10 <= config.size <= 32 and 440 <= config.width <= 960):
         raise ValueError("Yazı veya pencere boyutu geçersiz.")
     return config
 
 
-def atomic_write(path: Path, content: str) -> None:
+def atomic_write(path: Path, content: str, original: os.stat_result | None = None) -> None:
     # Create the temporary file on the same volume for an atomic rename.
     with tempfile.NamedTemporaryFile(
         dir=path.parent, prefix=".qn-", suffix=".tmp", delete=False
@@ -65,6 +74,14 @@ def atomic_write(path: Path, content: str) -> None:
             temp.unlink(missing_ok=True)
             raise
     try:
+        if original is not None:
+            temp.chmod(stat.S_IMODE(original.st_mode))
+            current = path.stat()
+            if not os.path.samestat(original, current) or (
+                original.st_mtime_ns,
+                original.st_size,
+            ) != (current.st_mtime_ns, current.st_size):
+                raise OSError("Not başka bir uygulamada değişti. Yeniden kaydetmeyi dene.")
         temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
@@ -80,13 +97,78 @@ def prepare_folder(folder: Path) -> Path:
     return folder
 
 
-def save_note(config: Options, text: str) -> Path:
+def note_name(name: str) -> str:
+    name = name.strip()
+    if not name or any(
+        not part
+        or part.startswith(".")
+        or part.endswith((" ", "."))
+        or re.search(r'[\\:*?"<>|\x00-\x1f]', part)
+        for part in name.split("/")
+    ):
+        raise ValueError("Geçerli bir not adı gir.")
+    if not Path(name).suffix:
+        name += ".md"
+    if Path(name).suffix.lower() not in SUFFIXES:
+        raise ValueError("Not uzantısı .md, .txt, .markdown veya .note olmalı.")
+    return name
+
+
+def note_names(folder: Path) -> list[str]:
+    names = []
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not (Path(root) / d).is_symlink()]
+        for file in files:
+            path = Path(root) / file
+            if (
+                not file.startswith(".")
+                and path.suffix.lower() in SUFFIXES
+                and not path.is_symlink()
+            ):
+                names.append(path.relative_to(folder).as_posix())
+    return sorted(names, key=str.casefold)
+
+
+def join_entry(previous: str, text: str) -> str:
+    """Preserve Markdown indentation, hard breaks, a BOM and existing line endings."""
+    prefix = "\ufeff" if previous.startswith("\ufeff") else ""
+    previous = previous.removeprefix(prefix)
+    newline = "\r\n" if "\r\n" in previous else "\n"
+    body = re.sub(r"(?:\r?\n[ \t]*)+\Z", "", previous)
+    entry = text.replace("\r\n", "\n").replace("\r", "\n")
+    entry = re.sub(r"\A(?:[ \t]*\n)+", "", entry)
+    entry = re.sub(r"(?:\n[ \t]*)+\Z", "", entry)
+    return (
+        prefix
+        + (body + newline * 2 if body.strip() else "")
+        + entry.replace("\n", newline)
+        + newline
+    )
+
+
+def save_note(config: Options, text: str, target: str | None = None) -> Path:
     if not text.strip():
         raise ValueError("Boş not kaydedilemez.")
-    if config.suffix not in (".md", ".txt"):
-        raise ValueError("Geçersiz dosya türü.")
+    name = note_name(config.default_note if target is None else target)
     folder = prepare_folder(Path(config.folder))
-    stamp = datetime.now().strftime("%Y-%m-%d %H.%M.%S")
-    path = folder / f"{stamp} - {uuid4().hex[:12]}{config.suffix}"
-    atomic_write(path, text if text.endswith("\n") else text + "\n")
+    path = folder / name
+    if path.is_symlink() or not path.resolve().is_relative_to(folder.resolve()):
+        raise ValueError("Not klasörünün dışına yazılamaz.")
+    try:
+        source = path.open("rb")
+    except FileNotFoundError:
+        # Exclusive creation avoids overwriting a note that just arrived from sync.
+        with path.open("xb") as stream:
+            stream.write(join_entry("", text).encode("utf-8"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        return path
+    with source:
+        original = os.fstat(source.fileno())
+        if not original.st_mode & stat.S_IWUSR:
+            raise PermissionError("Seçtiğin not salt okunur.")
+        previous = source.read().decode("utf-8")
+        if "\0" in previous:
+            raise ValueError("Not UTF-8 metni olmalı.")
+    atomic_write(path, join_entry(previous, text), original)
     return path

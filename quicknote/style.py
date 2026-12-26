@@ -55,7 +55,7 @@ def colors(config: Options) -> Colors:
 PATHS = {
     "close": "M6 6l12 12M6 18L18 6",
     "settings": "M3 7h4m4 0h10M3 17h10m4 0h4 M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0",
-    "folder": "M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z M3 10h18",
+    "note": "M5 3h14a1 1 0 0 1 1 1v11l-6 6H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M14 21v-6h6 M8 8h8 M8 12h5",
     "enter": "M20 5v8a2 2 0 0 1-2 2H4m5-5-5 5 5 5",
     "check": "M4 12l5 5L20 6",
     "down": "M5 9l7 7 7-7",
@@ -141,6 +141,9 @@ def sheet(c: Colors) -> str:
     QLabel#brand {{ font-size: 16px; font-weight: 600; }}
     QLabel#secondary {{ color: {c.muted}; font-size: 13px; }}
     QFrame#rule {{ background: {c.line}; border: none; }}
+    QListWidget {{ background: {c.paper}; border: 1px solid {c.line}; border-radius: 8px; padding: 4px; }}
+    QListWidget::item {{ padding: 8px; border-radius: 6px; color: {c.ink}; }}
+    QListWidget::item:selected {{ color: {c.button_ink}; background: {c.accent}; }}
     QPlainTextEdit {{ background: transparent; color: {c.ink}; placeholder-text-color: {c.muted}; border: 0; padding: 0; }}
     QPushButton, QToolButton {{ color: {c.ink}; background: {c.soft};
         border: 2px solid transparent; border-radius: 9px; padding: 6px 12px; font-weight: 500; }}
