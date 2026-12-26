@@ -3,24 +3,23 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QKeySequence, QShortcut
+from PySide6.QtGui import QCursor, QDesktopServices, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
-    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QSizePolicy,
-    QToolButton,
-    QVBoxLayout,
     QWidget,
 )
 
+from .cloud import CloudError, Nextcloud, server_url
+from .components import card, hint, label, tool
 from .desktop import Hotkey, focus, set_startup, starts_at_login
-from .settings import NotePicker, Settings, hint
+from .settings import NotePicker, Settings
 from .storage import Options, atomic_write, note_name, prepare_folder, save_note, save_options
 from .style import colors, icon, logo, palette, sheet
 
@@ -34,10 +33,20 @@ class SaveJob(QThread):
         self.error = ""
 
     def run(self):
+        config, text, target = self.args
         try:
-            save_note(*self.args)
+            if config.remote:
+                Nextcloud(config).append(target, text)
+            else:
+                save_note(config, text, target)
+        except CloudError as error:
+            self.error = str(error)
         except Exception as error:
-            self.error = str(error) or type(error).__name__
+            self.error = (
+                "Sunucudaki notu kontrol edip tekrar dene."
+                if config.remote
+                else str(error) or type(error).__name__
+            )
 
 
 class Editor(QPlainTextEdit):
@@ -57,16 +66,6 @@ class Editor(QPlainTextEdit):
         super().keyPressEvent(event)
 
 
-def tool(name, callback):
-    button = QToolButton()
-    button.setAccessibleName(name)
-    button.setToolTip(name)
-    button.setIconSize(QSize(19, 19))
-    button.setFixedSize(34, 34)
-    button.clicked.connect(callback)
-    return button
-
-
 class NoteWindow(QWidget):
     def __init__(self, config: Options, data: Path):
         super().__init__()
@@ -83,29 +82,20 @@ class NoteWindow(QWidget):
         self.timer = QTimer(self, singleShot=True, interval=500)
         self.timer.timeout.connect(self.write_draft)
 
-        frame = QVBoxLayout(self)
-        frame.setContentsMargins(18, 14, 18, 22)
-        card = QFrame()
-        card.setObjectName("card")
-        shadow = QGraphicsDropShadowEffect(card)
-        shadow.setOffset(0, 5)
-        shadow.setBlurRadius(30)
-        shadow.setColor(QColor(0, 10, 15, 70))
-        card.setGraphicsEffect(shadow)
-        frame.addWidget(card)
-        content = QVBoxLayout(card)
-        content.setContentsMargins(22, 15, 18, 16)
-        content.setSpacing(12)
+        content = card(self)
 
         top = QHBoxLayout()
         top.setSpacing(5)
         mark = QLabel()
-        mark.setPixmap(logo(28).pixmap(QSize(28, 28)))
+        mark.setPixmap(logo(30).pixmap(QSize(30, 30)))
         top.addWidget(mark)
         top.addSpacing(5)
         title = QLabel("Hızlı not")
         title.setObjectName("brand")
         top.addWidget(title)
+        top.addSpacing(5)
+        self.badge = label("Nextcloud", "badge")
+        top.addWidget(self.badge)
         top.addStretch()
         self.status = hint("")
         self.status.setWordWrap(False)
@@ -146,6 +136,8 @@ class NoteWindow(QWidget):
         self.submit.setIconSize(QSize(17, 17))
         self.submit.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.submit.clicked.connect(self.save)
+        self.folder.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.submit.setCursor(Qt.CursorShape.PointingHandCursor)
         footer.addWidget(self.submit)
         content.addLayout(footer)
 
@@ -171,7 +163,7 @@ class NoteWindow(QWidget):
                 or not isinstance(draft.get("target"), str)
             ):
                 raise ValueError("Taslak dosyası geçersiz.")
-            self.target = note_name(draft["target"])
+            self.target = note_name(draft["target"], remote=config.remote)
             self.editor.setPlainText(draft["text"])
             self.editor.moveCursor(self.editor.textCursor().MoveOperation.End)
             self.status.setText("Taslak")
@@ -189,7 +181,8 @@ class NoteWindow(QWidget):
         self.setStyleSheet(sheet(c))
         self.prefs.setIcon(icon("settings", c.muted))
         self.close_button.setIcon(icon("close", c.muted))
-        self.folder.setIcon(icon("note", c.accent))
+        self.folder.setIcon(icon("cloud" if self.config.remote else "note", c.accent))
+        self.badge.setVisible(self.config.remote)
         self.editor.setPalette(palette(c))
         font = QFont(self.config.family) if self.config.family else QFont(self.font())
         font.setPointSize(self.config.size)
@@ -197,8 +190,7 @@ class NoteWindow(QWidget):
         self.editor.enter_saves = self.config.enter
         key = "Enter" if self.config.enter else "Ctrl+Enter"
         self.submit.setIcon(icon("enter", c.button_ink))
-        self.submit.setText("Kaydet " if self.config.enter else "Kaydet (Ctrl+Enter)")
-        self.submit.setIconSize(QSize(17, 17) if self.config.enter else QSize(0, 0))
+        self.submit.setText("Kaydet " if self.config.enter else "Kaydet  Ctrl+")
         self.submit.setToolTip(f"Kaydet ve gizle ({key})")
         self.editor.setAccessibleDescription(
             f"{key} kaydeder. Shift+Enter yeni satır açar. Esc gizler."
@@ -212,9 +204,8 @@ class NoteWindow(QWidget):
         screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
         area = screen.availableGeometry()
         width = min(self.config.width, area.width() - 48)
-        height = min(max(260, self.editor.fontMetrics().height() * 5 + 152), area.height() - 48)
+        height = min(max(242, self.editor.fontMetrics().height() * 4 + 162), area.height() - 48)
         self.setFixedSize(width + 36, height + 36)
-        self.help.setVisible(width >= 510)
         self.update_target()
         if not self.wayland:
             pos = area.center() - self.rect().center()
@@ -229,13 +220,18 @@ class NoteWindow(QWidget):
     def update_target(self):
         width = self.width() - 36
         label = self.target.removesuffix(".md")
-        budget = max(50, width - self.submit.sizeHint().width() - (278 if width >= 510 else 125))
-        text = self.folder.fontMetrics().elidedText(label, Qt.TextElideMode.ElideMiddle, budget)
-        self.folder.setText(" " + text + "  ▾")
-        self.folder.setFixedWidth(
-            self.folder.fontMetrics().horizontalAdvance(self.folder.text()) + 42
+        remaining = width - self.submit.sizeHint().width() - 132
+        help_width = self.help.sizeHint().width() + 12
+        show_help = remaining - help_width >= min(
+            175, self.folder.fontMetrics().horizontalAdvance(label)
         )
-        self.folder.setToolTip(f"Not seç (Ctrl+K)\n{Path(self.config.folder) / self.target}")
+        self.help.setVisible(show_help)
+        budget = max(48, remaining - (help_width if show_help else 0))
+        text = self.folder.fontMetrics().elidedText(label, Qt.TextElideMode.ElideMiddle, budget)
+        self.folder.setText(" " + text.replace("&", "&&") + "  ▾")
+        self.folder.setFixedWidth(self.folder.sizeHint().width() + 4)
+        location = self.target if self.config.remote else Path(self.config.folder) / self.target
+        self.folder.setToolTip(f"Not seç (Ctrl+K)\n{location}")
         self.folder.setAccessibleName(f"Not seç, geçerli hedef {self.target}")
 
     def mousePressEvent(self, event):
@@ -326,7 +322,7 @@ class NoteWindow(QWidget):
             QMessageBox.warning(
                 self,
                 "Not kaydedilemedi",
-                f"Metnin burada duruyor. Notun cihazda erişilebilir olduğunu kontrol et veya başka bir not seç.\n\n{error}",
+                f"Metnin burada duruyor.\n\n{error}",
             )
             self.editor.setFocus()
             return
@@ -361,14 +357,20 @@ class NoteWindow(QWidget):
 
     def open_folder(self):
         try:
+            if self.config.remote:
+                url = QUrl(server_url(self.config.server) + "/index.php/apps/notes/")
+                if not QDesktopServices.openUrl(url):
+                    raise OSError("Nextcloud tarayıcıda açılamadı.")
+                return
             path = prepare_folder(Path(self.config.folder))
             if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
                 raise OSError(str(path))
-        except OSError as error:
-            QMessageBox.warning(self, "Klasör açılamadı", str(error))
+        except (OSError, CloudError) as error:
+            QMessageBox.warning(self, "Notlar açılamadı", str(error))
 
     def apply_options(self, config, login):
-        prepare_folder(Path(config.folder))
+        if not config.remote:
+            prepare_folder(Path(config.folder))
         previous = self.hotkey.current
         was_enabled = starts_at_login()
         self.hotkey.bind(config.hotkey)
@@ -384,7 +386,10 @@ class NoteWindow(QWidget):
             if login != was_enabled and starts_at_login() != was_enabled:
                 set_startup(was_enabled)
             raise
-        if config.folder != self.config.folder or config.default_note != self.config.default_note:
+        if any(
+            getattr(config, attr) != getattr(self.config, attr)
+            for attr in ("folder", "default_note", "remote", "server", "username")
+        ):
             self.target = config.default_note
         self.config = config
         self.write_draft()

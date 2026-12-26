@@ -56,7 +56,7 @@ def load_options(path: Path) -> Options:
     config = Options(**(asdict(defaults) | valid))
     if not Path(config.folder).is_absolute():
         raise ValueError("Kayıt klasörü geçersiz.")
-    note_name(config.default_note)
+    note_name(config.default_note, remote=config.remote)
     if not (10 <= config.size <= 32 and 440 <= config.width <= 960):
         raise ValueError("Yazı veya pencere boyutu geçersiz.")
     return config
@@ -100,8 +100,12 @@ def prepare_folder(folder: Path) -> Path:
     return folder
 
 
-def note_name(name: str) -> str:
+def note_name(name: str, *, remote: bool = False) -> str:
     name = name.strip()
+    if remote:
+        if any(part in ("", ".", "..") for part in name.split("/")) or "\x00" in name:
+            raise ValueError("Geçerli bir not adı gir.")
+        return name if name.endswith(".md") else name + ".md"
     if not name or any(
         not part
         or part.startswith(".")

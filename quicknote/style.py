@@ -53,6 +53,11 @@ def colors(config: Options) -> Colors:
 
 
 PATHS = {
+    "swatch": "M12 4a8 8 0 1 0 .01 0M12 6a6 6 0 1 0 .01 0M12 8a4 4 0 1 0 .01 0M12 10a2 2 0 1 0 .01 0",
+    "search": "M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM16 16l5 5",
+    "star": "M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9Z",
+    "cloud": "M7 18h11a4 4 0 0 0 0-8 6 6 0 0 0-11.8-1A4.6 4.6 0 0 0 7 18Z",
+    "folder": "M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M3 10h18",
     "close": "M6 6l12 12M6 18L18 6",
     "settings": "M3 7h4m4 0h10M3 17h10m4 0h4 M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0",
     "note": "M5 3h14a1 1 0 0 1 1 1v11l-6 6H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M14 21v-6h6 M8 8h8 M8 12h5",
@@ -64,6 +69,11 @@ PATHS = {
 
 
 def icon(name: str, color: str, size: int = 20) -> QIcon:
+    if name == "swatch":
+        return render(
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="{color}"/></svg>',
+            size,
+        )
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{PATHS[name]}" stroke="{color}" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>'
     return render(svg, size)
 
@@ -126,7 +136,6 @@ def indicators(c: Colors, directory: str) -> str:
     QComboBox::down-arrow {{ image: {down}; width: 16px; height: 16px; }}
     QSpinBox::up-arrow {{ image: {url("up", c.muted)}; width: 12px; height: 12px; }}
     QSpinBox::down-arrow {{ image: {down}; width: 12px; height: 12px; }}
-    QCheckBox::indicator:checked {{ image: {url("check", c.button_ink)}; }}
     """
 
 
@@ -135,20 +144,38 @@ def sheet(c: Colors) -> str:
         QColor(c.accent).darker(113).name() if not c.dark else QColor(c.accent).lighter(110).name()
     )
     return f"""
-    QDialog, QMenu, QTabWidget::pane {{ background: {c.paper}; color: {c.ink}; }}
+    QMenu, QMessageBox, QInputDialog, QWidget#page, QScrollArea {{ background: {c.paper}; color: {c.ink}; }}
+    QDialog {{ color: {c.ink}; }}
+    QDialog QLabel, QDialog QLineEdit, QDialog QComboBox, QDialog QSpinBox, QDialog QPushButton, QListWidget {{ font-size: 14px; }}
+    QFrame#segments {{ background: {c.soft}; border-radius: 11px; }}
+    QPushButton#segment {{ background: transparent; color: {c.muted}; border: 1px solid transparent; padding: 7px 3px; border-radius: 8px; font-weight: 500; }}
+    QPushButton#segment:checked {{ background: {c.paper}; border: 1px solid {c.line}; color: {c.accent}; font-weight: 600; }}
+    QPushButton#segment:focus {{ border-color: {c.accent}; }}
+    QPushButton#segment:hover {{ color: {c.accent}; }}
+    QLabel#heading {{ font-weight: 600; font-size: 20px; }}
+    QLabel#field {{ font-weight: 600; color: {c.accent}; }}
+    QLabel#keycap, QLabel#badge {{ color: {c.accent}; font-weight: 600; font-size: 12px; background: {c.soft}; padding: 4px 9px; border-radius: 6px; }}
+    QComboBox QAbstractItemView {{ background: {c.paper}; color: {c.ink}; selection-color: {c.button_ink}; selection-background-color: {c.accent}; outline: 0; }}
+    QComboBox QLineEdit {{ background: transparent; border: 0; padding: 0; }}
+    QLineEdit {{ placeholder-text-color: {c.muted}; }}
+    QScrollBar:vertical {{ width: 8px; background: transparent; margin: 0; }}
+    QScrollBar::handle:vertical {{ background: {c.muted}; border-radius: 4px; min-height: 30px; }}
+    QScrollBar::sub-line:vertical, QScrollBar::add-line:vertical {{ height: 0; }}
+    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
     QFrame#card {{ background: {c.paper}; border: 1px solid {c.line}; border-radius: 20px; }}
     QLabel, QCheckBox, QRadioButton {{ color: {c.ink}; background: transparent; }}
-    QLabel#brand {{ font-size: 16px; font-weight: 600; }}
+    QLabel#brand {{ font-size: 18px; font-weight: 600; }}
     QLabel#secondary {{ color: {c.muted}; font-size: 13px; }}
     QFrame#rule {{ background: {c.line}; border: none; }}
     QListWidget {{ background: {c.paper}; border: 1px solid {c.line}; border-radius: 8px; padding: 4px; }}
-    QListWidget::item {{ padding: 8px; border-radius: 6px; color: {c.ink}; }}
-    QListWidget::item:selected {{ color: {c.button_ink}; background: {c.accent}; }}
+    QListWidget::item {{ padding: 10px 9px; border-radius: 7px; color: {c.ink}; border: 1px solid transparent; }}
+    QListWidget::item:hover {{ background: {c.soft}; }}
+    QListWidget::item:selected {{ color: {c.accent}; background: {c.soft}; border-color: {c.accent}; font-weight: 600; }}
     QPlainTextEdit {{ background: transparent; color: {c.ink}; placeholder-text-color: {c.muted}; border: 0; padding: 0; }}
     QPushButton, QToolButton {{ color: {c.ink}; background: {c.soft};
         border: 2px solid transparent; border-radius: 9px; padding: 6px 12px; font-weight: 500; }}
     QToolButton {{ padding: 4px; background: transparent; }}
-    QPushButton#folder {{ padding: 5px; color: {c.muted}; background: transparent; }}
+    QPushButton#folder {{ padding: 6px 9px; font-size: 13px; font-weight: 600; color: {c.accent}; background: {c.soft}; }}
     QPushButton:hover, QToolButton:hover, QPushButton#folder:hover {{ background: {c.soft}; color: {c.accent}; }}
     QPushButton#primary {{ background: {c.accent}; color: {c.button_ink};
         font-size: 14px; font-weight: 600; padding: 7px 14px; }}
@@ -160,13 +187,6 @@ def sheet(c: Colors) -> str:
     QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid {c.accent}; }}
     QComboBox::drop-down {{ border: 0; width: 26px; }}
     QSpinBox::up-button, QSpinBox::down-button {{ border: 0; width: 20px; }}
-    QTabWidget::pane {{ border: none; border-top: 1px solid {c.line}; }}
-    QTabBar::tab {{ color: {c.muted}; background: transparent; padding: 9px 12px; border-bottom: 2px solid transparent; }}
-    QTabBar::tab:selected {{ color: {c.accent}; border-bottom-color: {c.accent}; font-weight: 600; }}
-    QCheckBox {{ spacing: 9px; padding: 4px 0; }}
-    QCheckBox::indicator {{ width: 14px; height: 14px; border: 2px solid {c.muted}; border-radius: 5px; }}
-    QCheckBox::indicator:checked {{ background: {c.accent}; border: 2px solid {c.accent}; }}
-    QCheckBox:focus {{ color: {c.accent}; text-decoration: underline; }}
     QMenu {{ border: 1px solid {c.line}; padding: 5px; }}
     QMenu::item {{ padding: 7px 16px; border-radius: 5px; }}
     QMenu::item:selected {{ background: {c.accent}; color: {c.button_ink}; }}

@@ -85,7 +85,7 @@ def run() -> int:
     tray.setToolTip("Quick Note")
     menu = QMenu()
     menu.addAction("Hızlı not", window.reveal)
-    menu.addAction("Not klasörünü aç", window.open_folder)
+    menu.addAction("Notları aç", window.open_folder)
     menu.addAction("Ayarlar…", window.settings)
     menu.addSeparator()
     menu.addAction("Çıkış", window.quit)

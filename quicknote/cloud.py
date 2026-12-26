@@ -155,7 +155,7 @@ class Nextcloud:
     def append(self, name: str, text: str):
         if not text.strip():
             raise CloudError("Boş not kaydedilemez.")
-        name = note_name(name)
+        name = note_name(name, remote=True)
         note_id = self.notes().get(name)
         if note_id is None:
             category, _, title = name.removesuffix(".md").rpartition("/")

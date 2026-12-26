@@ -6,12 +6,13 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QThreadPool, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox, QScrollArea
 
 from install_linux import install
 from main import listen
+from quicknote.cloud import CloudError
 from quicknote.desktop import WINDOWS, key_codes
 from quicknote.settings import NotePicker, Settings
 from quicknote.storage import Options, load_options
@@ -161,6 +162,82 @@ def test_linux_installer(app, tmp_path):
     assert (data / "quick-note/quicknote/window.py").exists()
     assert (data / "quick-note/quick-note.png").read_bytes().startswith(b"\x89PNG")
     assert install(data, "/usr/bin/python3") == path
+
+
+def test_remote_setup_picker_and_save(window, monkeypatch):
+    saved = []
+    monkeypatch.setattr(window.hotkey, "bind", lambda _: None)
+    monkeypatch.setattr(
+        "quicknote.components.credential", lambda c, p: saved.append((c.username, p))
+    )
+    monkeypatch.setattr("quicknote.cloud.credential", lambda c: "fake")
+    monkeypatch.setattr("quicknote.cloud.Nextcloud.notes", lambda _: {"Okul/Ders.md": 12})
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.mode.setCurrentIndex(1)
+    dialog.server.setText("https://cloud.example.test")
+    dialog.username.setText("demo")
+    dialog.password.setText("fake")
+    dialog.probe()
+    assert QThreadPool.globalInstance().waitForDone(3000)
+    QApplication.processEvents()
+    assert dialog.connection.text() == "Bağlandı · 1 not"
+    assert saved == []
+    dialog.default_note.setCurrentText("Okul/Ders.md")
+    dialog.submit()
+    assert QThreadPool.globalInstance().waitForDone(3000)
+    QApplication.processEvents()
+    assert saved == [("demo", "fake")]
+    path = window.data / "settings.json"
+    assert "fake" not in path.read_text(encoding="utf-8")
+    assert load_options(path).remote and window.target == "Okul/Ders.md"
+    assert not (window.data / "notes").exists()
+    picker = NotePicker(window, window.config, window.target)
+    assert QThreadPool.globalInstance().waitForDone(3000)
+    QApplication.processEvents()
+    assert picker.selected() == "Okul/Ders.md"
+    picker.reject()
+    writes = []
+    monkeypatch.setattr(
+        "quicknote.cloud.Nextcloud.append", lambda _, name, text: writes.append((name, text))
+    )
+    window.editor.setPlainText("ödev")
+    window.save()
+    wait_saved(window)
+    assert writes == [("Okul/Ders.md", "ödev")]
+    assert not window.isVisible() and not window.draft.exists()
+
+
+def test_remote_failure_keeps_target_and_draft(window, monkeypatch):
+    def conflict(*args):
+        raise CloudError("Not başka bir cihazda değişti.")
+
+    monkeypatch.setattr("quicknote.cloud.Nextcloud.append", conflict)
+    monkeypatch.setattr("quicknote.cloud.credential", lambda c: "fake")
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: None)
+    window.config = replace(
+        window.config, remote=True, server="https://cloud.example.test", username="demo"
+    )
+    window.target = "Başka.md"
+    window.editor.setPlainText("korunacak")
+    window.save()
+    wait_saved(window)
+    assert window.isVisible() and window.editor.toPlainText() == "korunacak"
+    assert json.loads(window.draft.read_text(encoding="utf-8"))["target"] == "Başka.md"
+    assert not (window.data / "notes").exists()
+
+
+def test_settings_small_screen_scroll(window):
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.mode.setCurrentIndex(1)
+    dialog.resize(460, 400)
+    dialog.show()
+    QApplication.processEvents()
+    page = dialog.pages.currentWidget()
+    assert isinstance(page, QScrollArea) and page.verticalScrollBar().maximum() > 0
+    assert dialog.save.isVisible() and dialog.rect().contains(
+        dialog.save.mapTo(dialog, dialog.save.rect().center())
+    )
+    dialog.reject()
 
 
 def test_hotkey_codes():

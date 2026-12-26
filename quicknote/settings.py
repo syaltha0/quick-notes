@@ -1,41 +1,41 @@
+from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt, QTemporaryDir
+from PySide6.QtCore import QEvent, QSize, Qt, Slot
 from PySide6.QtGui import QFont, QKeySequence
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
-    QDialog,
     QFileDialog,
     QFontComboBox,
     QFormLayout,
     QHBoxLayout,
     QKeySequenceEdit,
-    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
-    QMessageBox,
-    QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QSpinBox,
-    QTabWidget,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from .cloud import CloudError, server_url
+from .components import FetchNotes, Panel, Segments, Switch, button, hint, label
 from .desktop import WINDOWS, starts_at_login
 from .storage import DEFAULT_NOTE, Options, note_name, note_names
-from .style import ACCENTS, THEMES, colors, indicators, palette, sheet
+from .style import ACCENTS, THEMES, icon
 
 
-def combo(items, current: str) -> QComboBox:
+def combo(items, current):
     control = QComboBox()
     control.addItems(list(items))
     control.setCurrentText(current)
     return control
 
 
-def number(value: int, low: int, high: int, unit: str) -> QSpinBox:
+def number(value, low, high, unit):
     control = QSpinBox()
     control.setRange(low, high)
     control.setValue(value)
@@ -43,63 +43,68 @@ def number(value: int, low: int, high: int, unit: str) -> QSpinBox:
     return control
 
 
-def check(text: str, value: bool) -> QCheckBox:
-    control = QCheckBox(text)
-    control.setChecked(value)
-    return control
-
-
-def hint(text: str) -> QLabel:
-    label = QLabel(text)
-    label.setObjectName("secondary")
-    label.setWordWrap(True)
-    return label
-
-
-class NotePicker(QDialog):
+class NotePicker(Panel):
     def __init__(self, parent, config: Options, selected: str):
-        super().__init__(parent)
-        self.setWindowTitle("Not seç")
-        self.resize(420, 380)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 18, 18, 18)
-        layout.setSpacing(12)
+        super().__init__(parent, "Not seç", "note", 444, 478)
+        self.config = config
+        self.target = selected
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Notlarda ada göre ara…")
-        self.search.setAccessibleName("Not adı ara")
-        layout.addWidget(self.search)
+        self.search.setPlaceholderText("Not adı veya klasör ara")
+        self.search.setAccessibleName("Not ara")
+        self.search.addAction(
+            icon("search", self.last_colors.muted), QLineEdit.ActionPosition.LeadingPosition
+        )
+        self.search.setClearButtonEnabled(True)
+        self.root.addWidget(self.search)
         self.notes = QListWidget()
         self.notes.setAccessibleName("Eklenecek not")
-        layout.addWidget(self.notes)
+        self.notes.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.notes.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.notes.setIconSize(QSize(18, 18))
+        self.root.addWidget(self.notes, 1)
         self.empty = hint("Eşleşen not yok.")
         self.empty.hide()
-        layout.addWidget(self.empty)
-        self.default = check("Seçtiğim notu varsayılan yap", False)
-        layout.addWidget(self.default)
+        self.root.addWidget(self.empty)
+        self.default = Switch("Seçimi varsayılan yap")
+        self.root.addWidget(self.default)
         row = QHBoxLayout()
+        self.count = label("", "secondary")
+        row.addWidget(self.count)
         row.addStretch()
-        cancel = QPushButton("Vazgeç")
-        cancel.clicked.connect(self.reject)
-        row.addWidget(cancel)
-        self.choose = QPushButton("Seç")
-        self.choose.setObjectName("primary")
+        row.addWidget(button("Vazgeç", self.reject))
+        self.choose = button("Seç", self.accept_selection, "primary")
         self.choose.setDefault(True)
-        self.choose.clicked.connect(self.accept)
         row.addWidget(self.choose)
-        layout.addLayout(row)
-        names = [config.default_note, selected, *note_names(Path(config.folder))]
-        for name in dict.fromkeys(names):
-            label = name + ("   ·   Varsayılan" if name == config.default_note else "")
-            item = QListWidgetItem(label, self.notes)
-            item.setData(Qt.ItemDataRole.UserRole, name)
-            item.setToolTip(name)
-            if name == selected:
-                self.notes.setCurrentItem(item)
-        self.notes.itemActivated.connect(self.accept)
+        self.root.addLayout(row)
+        self.notes.itemActivated.connect(self.accept_selection)
         self.search.textChanged.connect(self.filter_notes)
-        self.search.returnPressed.connect(self.accept_selection)
         self.search.installEventFilter(self)
         self.search.setFocus()
+        if config.remote:
+            self.count.setText("Notlar alınıyor…")
+            self.choose.setEnabled(False)
+            self.fetch = FetchNotes(config)
+            self.fetch.finished.connect(self.populate)
+            self.fetch.start()
+        else:
+            self.populate(note_names(Path(config.folder)), "")
+
+    @Slot(list, str)
+    def populate(self, names, error):
+        if error:
+            self.count.clear()
+            self.empty.setText(error)
+            self.empty.show()
+            self.search.setEnabled(False)
+            return
+        for name in dict.fromkeys([self.config.default_note, self.target, *names]):
+            default = name == self.config.default_note
+            title = name.removesuffix(".md")
+            item = QListWidgetItem(title + ("   ·   Varsayılan" if default else ""), self.notes)
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            item.setToolTip(name)
+            item.setIcon(icon("star" if default else "note", self.last_colors.muted))
+        self.filter_notes(self.search.text())
 
     def eventFilter(self, obj, event):
         if (
@@ -113,19 +118,23 @@ class NotePicker(QDialog):
         return super().eventFilter(obj, event)
 
     def filter_notes(self, query):
-        first = None
+        matches = []
+        preferred = None
         for i in range(self.notes.count()):
             item = self.notes.item(i)
-            match = query.casefold() in item.data(Qt.ItemDataRole.UserRole).casefold()
+            name = item.data(Qt.ItemDataRole.UserRole)
+            match = query.casefold() in name.casefold()
             item.setHidden(not match)
-            if match and first is None:
-                first = item
-        if first is None:
-            self.notes.setCurrentRow(-1)
-        else:
-            self.notes.setCurrentItem(first)
-        self.empty.setVisible(first is None)
-        self.choose.setEnabled(first is not None)
+            if match:
+                matches.append(i)
+                if name == self.target and not query:
+                    preferred = i
+        self.notes.setCurrentRow(
+            preferred if preferred is not None else (matches[0] if matches else -1)
+        )
+        self.count.setText(f"{len(matches)} not")
+        self.empty.setVisible(not matches)
+        self.choose.setEnabled(bool(matches))
 
     def accept_selection(self):
         if self.choose.isEnabled() and self.notes.currentItem():
@@ -135,35 +144,63 @@ class NotePicker(QDialog):
         return self.notes.currentItem().data(Qt.ItemDataRole.UserRole)
 
 
-class Settings(QDialog):
+class Settings(Panel):
     def __init__(self, parent, config: Options, apply):
-        super().__init__(parent)
-        self.setWindowTitle("Quick Note · Ayarlar")
-        self.setMinimumWidth(480)
-        self.apply_config = apply
+        super().__init__(parent, "Ayarlar", "settings", 554, 568)
         self.config = config
-        self.images = QTemporaryDir()
-        self.last_colors = None
-        root = QVBoxLayout(self)
-        root.setContentsMargins(20, 16, 20, 20)
-        root.setSpacing(18)
-        self.tabs = QTabWidget()
-        root.addWidget(self.tabs)
+        self.apply_config = apply
+        self.tabs = Segments(["Notlar", "Görünüm", "Kısayollar", "Genel"])
+        self.root.addWidget(self.tabs)
+        self.pages = QStackedWidget()
+        self.root.addWidget(self.pages, 1)
+        self.tabs.changed.connect(self.pages.setCurrentIndex)
 
-        general = self.page("Genel")
+        notes = self.page()
+        self.mode = Segments(["Yerel klasör", "Nextcloud API"], int(config.remote))
+        notes.addRow(self.mode)
+        self.local = QWidget()
+        local = QVBoxLayout(self.local)
+        local.setContentsMargins(0, 0, 0, 0)
+        local.setSpacing(9)
+        local.addWidget(label("Not klasörü", "field"))
         self.path = QLineEdit(config.folder)
         self.path.setAccessibleName("Not klasörü")
-        browse = QPushButton("Göz at…")
-        browse.clicked.connect(self.browse)
+        self.path.setToolTip(config.folder)
         row = QHBoxLayout()
         row.addWidget(self.path)
-        row.addWidget(browse)
-        general.addRow("Not klasörü", row)
-        general.addRow(
+        row.addWidget(button("Göz at…", self.browse))
+        local.addLayout(row)
+        local.addWidget(
+            hint("Eşitleme için bilgisayarındaki Nextcloud veya başka bir bulut klasörünü seç.")
+        )
+        notes.addRow(self.local)
+
+        self.cloud = QWidget()
+        cloud = QFormLayout(self.cloud)
+        self.form_style(cloud)
+        self.server = QLineEdit(config.server)
+        self.server.setPlaceholderText("https://bulut.ornek.com")
+        self.username = QLineEdit(config.username)
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password.setPlaceholderText(
+            "Kayıtlı parolayı kullan" if config.server else "Uygulama parolası"
+        )
+        cloud.addRow("Sunucu", self.server)
+        cloud.addRow("Kullanıcı adı", self.username)
+        cloud.addRow("Uygulama parolası", self.password)
+        cloud.addRow(
             hint(
-                "Eşitlemek için Nextcloud veya benzeri bir uygulamanın bilgisayarındaki klasörünü seç. Önceki notlar taşınmaz."
+                "Nextcloud → Kişisel ayarlar → Güvenlik bölümünde bir uygulama parolası oluştur. Parola bu cihazın kasasında saklanır."
             )
         )
+        self.test = button("Bağlantıyı sına", self.probe)
+        self.connection = hint("")
+        line = QHBoxLayout()
+        line.addWidget(self.test)
+        line.addWidget(self.connection, 1)
+        cloud.addRow(line)
+        notes.addRow(self.cloud)
         self.default_note = QComboBox()
         self.default_note.setEditable(True)
         self.default_note.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
@@ -171,35 +208,33 @@ class Settings(QDialog):
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         self.default_note.setEditText(config.default_note)
-        self.reload_notes()
+        notes.addRow("Varsayılan not", self.default_note)
+        notes.addRow(
+            hint("Bir not seç veya yeni bir ad yaz. Her kayıt sonuna bir boş satırla eklenir.")
+        )
+        self.mode.changed.connect(self.change_mode)
         self.path.editingFinished.connect(self.reload_notes)
-        general.addRow("Varsayılan not", self.default_note)
-        general.addRow(
-            hint(
-                "Bir not seç veya yeni bir ad yaz. Kayıtlar arada bir boş satır bırakılarak aynı nota eklenir."
-            )
-        )
-        self.drafts = check("Taslağı bu cihazda sakla", config.drafts)
-        general.addRow(self.drafts)
-        general.addRow(
-            hint(
-                "Esc pencereyi gizler. Bu seçenek kapalıysa taslak yalnızca uygulama açıkken korunur."
-            )
-        )
-        self.login = check("Oturum açıldığında arka planda başlat", starts_at_login())
-        general.addRow(self.login)
-        self.on_top = check("Not penceresini üstte tut", config.on_top)
-        general.addRow(self.on_top)
+        for field in (self.server, self.username, self.password):
+            field.textChanged.connect(self.credentials_changed)
+        self.change_mode()
 
-        appearance = self.page("Görünüm")
+        appearance = self.page()
         self.theme = combo([*THEMES, "Sistem"], config.theme)
         self.accent = combo(["Otomatik", *ACCENTS], config.accent)
         self.family = QFontComboBox()
         self.family.setCurrentFont(QFont(config.family) if config.family else parent.font())
+        self.family.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         self.size_box = number(config.size, 10, 32, " pt")
         self.width_box = number(config.width, 440, 960, " px")
         self.width_box.setSingleStep(20)
         self.position = combo(["Ortada", "Üstte", "Sağ altta"], config.position)
+        self.preview = label("Aklında ne var?")
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setMinimumHeight(76)
+        self.preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        appearance.addRow(self.preview)
         appearance.addRow("Tema", self.theme)
         appearance.addRow("Vurgu rengi", self.accent)
         appearance.addRow("Yazı tipi", self.family)
@@ -207,60 +242,104 @@ class Settings(QDialog):
         appearance.addRow("Pencere genişliği", self.width_box)
         if not parent.wayland:
             appearance.addRow("Ekrandaki konum", self.position)
-        self.preview = QLabel("Aklında ne var?")
-        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setMinimumHeight(70)
-        appearance.addRow(self.preview)
 
-        keyboard = self.page("Kısayollar")
+        keyboard = self.page()
         self.key = QKeySequenceEdit(QKeySequence(config.hotkey))
         self.key.setMaximumSequenceLength(1)
         if WINDOWS:
-            keyboard.addRow("Notu aç", self.key)
-            keyboard.addRow(hint("Kutuyu seç ve yeni tuşlara birlikte bas. Örneğin Ctrl+Alt+N."))
+            keyboard.addRow("Hızlı notu aç", self.key)
+            keyboard.addRow(hint("Kutuyu seçip kullanmak istediğin tuşlara birlikte bas."))
         else:
             keyboard.addRow(
-                hint(
-                    "Masaüstü kısayollarından Quick Note uygulamasına bir tuş ata. KDE Plasma’da Sistem Ayarları → Klavye → Kısayollar bölümünü kullan."
-                )
+                hint("Masaüstünün kısayol ayarlarında Quick Note başlatıcısına tuş ata.")
             )
-        self.enter = combo(["Enter", "Ctrl+Enter"], "Enter" if config.enter else "Ctrl+Enter")
+        self.enter = Segments(["Enter", "Ctrl+Enter"], int(not config.enter))
         keyboard.addRow("Kaydet ve gizle", self.enter)
         for name, key in [
             ("Yeni satır", "Shift+Enter"),
             ("Gizle", "Esc"),
             ("Ayarlar", "Ctrl+,"),
             ("Not seç", "Ctrl+K"),
-            ("Not klasörünü aç", "Ctrl+O"),
+            ("Notları aç", "Ctrl+O"),
             ("Kaydet", "Ctrl+S"),
         ]:
-            keyboard.addRow(name, QLabel(key))
+            row = QHBoxLayout()
+            row.addWidget(label(name))
+            row.addStretch()
+            row.addWidget(label(key, "keycap"))
+            keyboard.addRow(row)
 
-        buttons = QHBoxLayout()
-        buttons.addStretch()
-        cancel = QPushButton("Vazgeç")
-        cancel.clicked.connect(self.reject)
-        buttons.addWidget(cancel)
-        save = QPushButton("Uygula")
-        save.setObjectName("primary")
-        save.setDefault(True)
-        save.clicked.connect(self.submit)
-        buttons.addWidget(save)
-        root.addLayout(buttons)
+        general = self.page()
+        self.login = Switch("Oturum açıldığında arka planda başlat", starts_at_login())
+        self.on_top = Switch("Not penceresini üstte tut", config.on_top)
+        self.drafts = Switch("Taslağı bu cihazda sakla", config.drafts)
+        general.addRow(label("Başlangıç ve pencere", "field"))
+        general.addRow(self.login)
+        general.addRow(self.on_top)
+        general.addRow(label("Gizlilik", "field"))
+        general.addRow(self.drafts)
+        general.addRow(
+            hint(
+                "Esc pencereyi gizler. Taslak kaydı kapalıysa metin yalnızca uygulama açıkken korunur."
+            )
+        )
+
+        row = QHBoxLayout()
+        self.error = hint("")
+        row.addWidget(self.error, 1)
+        row.addWidget(button("Vazgeç", self.reject))
+        self.save = button("Uygula", self.submit, "primary")
+        self.save.setDefault(True)
+        row.addWidget(self.save)
+        self.root.addLayout(row)
         self.theme.currentIndexChanged.connect(self.refresh)
         self.accent.currentIndexChanged.connect(self.refresh)
         self.family.currentFontChanged.connect(self.refresh)
         self.size_box.valueChanged.connect(self.refresh)
+        self.fetch = None
         self.refresh()
 
-    def page(self, name):
-        page = QWidget()
-        self.tabs.addTab(page, name)
-        layout = QFormLayout(page)
-        layout.setContentsMargins(4, 18, 4, 6)
-        layout.setSpacing(13)
-        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-        return layout
+    def form_style(self, form):
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setSpacing(10)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+
+    def page(self):
+        scroll = QScrollArea()
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        content = QWidget()
+        content.setObjectName("page")
+        form = QFormLayout(content)
+        self.form_style(form)
+        form.setContentsMargins(3, 5, 9, 5)
+        scroll.setWidget(content)
+        self.pages.addWidget(scroll)
+        return form
+
+    def change_mode(self):
+        remote = bool(self.mode.currentIndex())
+        self.local.setVisible(not remote)
+        self.cloud.setVisible(remote)
+        self.reload_notes()
+
+    def credentials_changed(self):
+        self.connection.clear()
+        self.reload_notes()
+
+    def reload_notes(self):
+        folder = Path(self.path.text().strip())
+        self.path.setToolTip(str(folder))
+        names = note_names(folder) if not self.mode.currentIndex() and folder.is_absolute() else []
+        self.fill_names(names)
+
+    def fill_names(self, names):
+        current = self.default_note.currentText()
+        self.default_note.clear()
+        self.default_note.addItems(list(dict.fromkeys([DEFAULT_NOTE, *names])))
+        self.default_note.setEditText(current)
 
     def browse(self):
         path = QFileDialog.getExistingDirectory(self, "Not klasörünü seç", self.path.text())
@@ -268,17 +347,13 @@ class Settings(QDialog):
             self.path.setText(path)
             self.reload_notes()
 
-    def reload_notes(self):
-        current = self.default_note.currentText()
-        folder = Path(self.path.text().strip())
-        names = note_names(folder) if folder.is_absolute() else []
-        self.default_note.clear()
-        self.default_note.addItems(list(dict.fromkeys([DEFAULT_NOTE, *names])))
-        self.default_note.setEditText(current)
-
     def options(self):
-        return Options(
-            folder=str(Path(self.path.text().strip()).expanduser()),
+        remote = bool(self.mode.currentIndex())
+        return replace(
+            self.config,
+            folder=self.config.folder
+            if remote
+            else str(Path(self.path.text().strip()).expanduser()),
             hotkey=self.key.keySequence().toString() if WINDOWS else self.config.hotkey,
             theme=self.theme.currentText(),
             accent=self.accent.currentText(),
@@ -289,30 +364,93 @@ class Settings(QDialog):
             drafts=self.drafts.isChecked(),
             on_top=self.on_top.isChecked(),
             enter=self.enter.currentIndex() == 0,
-            default_note=self.default_note.currentText(),
+            default_note=note_name(self.default_note.currentText(), remote=remote),
+            remote=remote,
+            server=server_url(self.server.text()) if remote else self.config.server,
+            username=self.username.text().strip() if remote else self.config.username,
         )
 
     def refresh(self):
-        config = self.options()
-        c = colors(config)
-        if self.last_colors != c:
-            self.last_colors = c
-            self.setPalette(palette(c))
-            extra = indicators(c, self.images.path()) if self.images.isValid() else ""
-            self.setStyleSheet(sheet(c) + extra)
+        config = replace(
+            self.config, theme=self.theme.currentText(), accent=self.accent.currentText()
+        )
+        c = self.recolor(config)
         self.accent.setEnabled(config.theme != "Yüksek kontrast")
-        self.preview.setFont(QFont(config.family, config.size))
-        self.preview.setStyleSheet(f"color: {c.accent}; background: {c.soft}; border-radius: 10px;")
+        self.preview.setFont(QFont(self.family.currentFont().family(), self.size_box.value()))
+        self.preview.setStyleSheet(
+            f"font-size: {self.size_box.value()}pt; color: {c.accent}; background: {c.soft}; border-radius: 12px;"
+        )
+        for i, theme in enumerate(THEMES.values()):
+            self.theme.setItemIcon(i, icon("swatch", theme.accent))
+        for i, accent in enumerate(ACCENTS.values(), 1):
+            self.accent.setItemIcon(i, icon("swatch", accent[int(c.dark)]))
 
-    def submit(self):
+    def probe(self):
+        self.connect_cloud(False)
+
+    def reject(self):
+        if self.fetch and self.fetch.remember:
+            return
+        super().reject()
+
+    def connect_cloud(self, remember):
+        if self.fetch:
+            return
         try:
             config = self.options()
-            self.default_note.setEditText(note_name(config.default_note))
-            config = self.options()
-            if not Path(config.folder).is_absolute():
-                raise ValueError("Notlar için tam bir klasör yolu seç.")
+            if not config.username:
+                raise CloudError("Kullanıcı adını gir.")
+        except (ValueError, CloudError, RuntimeError) as error:
+            self.connection.setText(str(error))
+            return
+        self.error.clear()
+        self.connection.setText("Bağlanıyor…")
+        self.pages.setEnabled(False)
+        self.save.setEnabled(False)
+        self.fetch = FetchNotes(config, self.password.text(), remember)
+        self.fetch.finished.connect(self.connected)
+        self.fetch.start()
+
+    @Slot(list, str)
+    def connected(self, names, error):
+        job = self.fetch
+        self.fetch = None
+        self.pages.setEnabled(True)
+        self.save.setEnabled(True)
+        if error:
+            self.tabs.setCurrentIndex(0)
+            self.connection.setText(error)
+            return
+        self.connection.setText(f"Bağlandı · {len(names)} not")
+        self.fill_names(names)
+        if job and job.remember:
+            self.commit(job.config)
+
+    def commit(self, config):
+        try:
             self.apply_config(config, self.login.isChecked())
         except (OSError, ValueError, RuntimeError) as error:
-            QMessageBox.warning(self, "Ayarlar kaydedilemedi", str(error))
+            self.error.setText(str(error))
             return
         self.accept()
+
+    def submit(self):
+        if self.fetch:
+            return
+        try:
+            config = self.options()
+            if not config.remote and not Path(config.folder).is_absolute():
+                raise ValueError("Notlar için tam bir klasör yolu seç.")
+        except (ValueError, CloudError, RuntimeError) as error:
+            self.tabs.setCurrentIndex(0)
+            self.error.setText(str(error))
+            return
+        if config.remote and (
+            not self.config.remote
+            or self.password.text()
+            or (config.server, config.username) != (self.config.server, self.config.username)
+        ):
+            self.tabs.setCurrentIndex(0)
+            self.connect_cloud(True)
+            return
+        self.commit(config)
