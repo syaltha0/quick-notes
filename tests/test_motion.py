@@ -5,6 +5,7 @@ from dataclasses import replace
 import pytest
 from layout import problems
 from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtTest import QTest
 
 from quicknotes.core.options import Options
@@ -188,3 +189,30 @@ def test_new_toast_replaces_a_leaving_one(moving, note):
     QTest.qWait(SLOW)
     assert note.isVisible() and note.windowOpacity() == 1 and note.pos() == place
     assert note.text.text() == "Two"
+
+
+def test_page_change_never_shows_the_system_background(app, tmp_path, moving):
+    usual = app.palette()
+    dark = QPalette(usual)
+    dark.setColor(QPalette.ColorRole.Window, QColor("#202020"))
+    app.setPalette(dark)
+    try:
+        window = NoteWindow(Options(str(tmp_path), theme="rose"), tmp_path)
+        dialog = Settings(window, window.config, window.apply_options)
+        dialog.show()
+        for index in [*range(1, dialog.pages.count()), 0]:
+            dialog.show_section(index)
+            layer = dialog.pages.children()[-1]
+            assert isinstance(layer, motion.Cover)  # Above the new page, not under it.
+            picture = layer.picture.toImage()
+            seen = {
+                picture.pixelColor(x, y).lightness()
+                for x in (0, 1, picture.width() - 1)
+                for y in range(0, picture.height(), 5)
+            }
+            assert min(seen) > 200, index
+            QTest.qWait(SLOW)
+            assert not dialog.pages.findChildren(motion.Cover)
+        dialog.close()
+    finally:
+        app.setPalette(usual)

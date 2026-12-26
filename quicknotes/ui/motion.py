@@ -6,7 +6,7 @@ Every helper ends in the same state with animations on or off, so callers never 
 import math
 from collections.abc import Callable
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRectF, Qt, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRect, QRectF, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -94,7 +94,10 @@ class Cover(QWidget):
     """A picture of a widget that lies on top of it and fades away."""
 
     def __init__(self, target: QWidget):
-        self.picture = target.grab()
+        # Taken from the window: alone, a widget without a background of its own is drawn on the
+        # system's window color, which is dark when the system is.
+        window = target.window()
+        self.picture = window.grab(QRect(target.mapTo(window, QPoint()), target.size()))
         super().__init__(target)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.strength = 1.0
@@ -131,6 +134,8 @@ def cover(target: QWidget) -> Cover | None:
 def uncover(layer: Cover | None, ms: int = USUAL, origin: QPoint | None = None) -> None:
     """Fade the old look away, or open a circle in it that starts at the origin."""
     if layer is not None:
+        # A stack puts the page it turns to on top of everything.
+        layer.raise_()
         layer.hole = None if origin is None else QPointF(origin)
         animate(layer, "fade", layer.fade, 1.0, 0.0, ms=ms, done=layer.deleteLater)
 
