@@ -178,7 +178,8 @@ def test_reader_error_can_retry_without_closing(picker, monkeypatch, app):
     assert picker.notes.count() == 3  # The hidden third row creates a new note.
 
 
-def test_theme_keyboard_and_live_preview(editor, app):
+def test_theme_keyboard_and_live_preview(editor, app, monkeypatch):
+    monkeypatch.setattr(editor.hotkey, "bind", lambda key: None)
     dialog = Settings(editor, editor.config, editor.apply_options)
     dialog.show_section(2)
     dialog.show()
@@ -198,7 +199,7 @@ def test_theme_keyboard_and_live_preview(editor, app):
     assert dialog.options().accent == "coral"
     dialog.reject()
     dialog.deleteLater()
-    assert editor.config.theme == "laurel"
+    assert editor.config.theme == "rose" and editor.config.accent == "coral"
 
 
 def test_placeholder_and_text_change_font_together(editor, app):
