@@ -169,10 +169,9 @@ def sheet(c: Colors) -> str:
     QLabel#brand {{ font-size: 18px; font-weight: 600; }}
     QLabel#secondary {{ color: {c.muted}; font-size: 13px; }}
     QFrame#rule {{ background: {c.line}; border: none; }}
-    QListWidget {{ background: {c.paper}; border: 1px solid {c.line}; border-radius: 8px; padding: 4px; }}
-    QListWidget::item {{ padding: 10px 9px; border-radius: 7px; color: {c.ink}; border: 1px solid transparent; }}
-    QListWidget::item:hover {{ background: {c.soft}; }}
-    QListWidget::item:selected {{ color: {c.accent}; background: {c.soft}; border-color: {c.accent}; font-weight: 600; }}
+    QListWidget#notes {{ background: {c.paper}; border: 1px solid {c.line}; border-radius: 12px; padding: 5px; outline: 0; }}
+    QLineEdit#search {{ padding: 9px 8px; border-radius: 10px; }}
+    QPushButton#primary:disabled {{ background: {c.soft}; color: {c.muted}; }}
     QPlainTextEdit {{ background: transparent; color: {c.ink}; placeholder-text-color: {c.muted}; border: 0; padding: 0; }}
     QPushButton, QToolButton {{ color: {c.ink}; background: {c.soft};
         border: 2px solid transparent; border-radius: 9px; padding: 6px 12px; font-weight: 500; }}

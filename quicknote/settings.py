@@ -1,7 +1,7 @@
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QSize, Qt, Slot
+from PySide6.QtCore import QEvent, Qt, Slot
 from PySide6.QtGui import QFont, QKeySequence
 from PySide6.QtWidgets import (
     QComboBox,
@@ -25,6 +25,7 @@ from .choices import ChoiceList
 from .cloud import CloudError, server_url
 from .components import FetchNotes, Panel, Segments, Switch, button, hint, label
 from .desktop import WINDOWS, starts_at_login
+from .notelist import NoteRow
 from .storage import DEFAULT_NOTE, Options, note_name, note_names
 from .style import ACCENTS, THEMES, icon
 
@@ -46,10 +47,11 @@ def number(value, low, high, unit):
 
 class NotePicker(Panel):
     def __init__(self, parent, config: Options, selected: str):
-        super().__init__(parent, "Not seç", "note", 444, 478)
+        super().__init__(parent, "Not seç", "note", 462, 488)
         self.config = config
         self.target = selected
         self.search = QLineEdit()
+        self.search.setObjectName("search")
         self.search.setPlaceholderText("Not adı veya klasör ara")
         self.search.setAccessibleName("Not ara")
         self.search.addAction(
@@ -57,15 +59,36 @@ class NotePicker(Panel):
         )
         self.search.setClearButtonEnabled(True)
         self.root.addWidget(self.search)
+        self.content = QStackedWidget()
+        self.root.addWidget(self.content, 1)
         self.notes = QListWidget()
+        self.notes.setObjectName("notes")
         self.notes.setAccessibleName("Eklenecek not")
         self.notes.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.notes.setTextElideMode(Qt.TextElideMode.ElideMiddle)
-        self.notes.setIconSize(QSize(18, 18))
-        self.root.addWidget(self.notes, 1)
-        self.empty = hint("Eşleşen not yok.")
-        self.empty.hide()
-        self.root.addWidget(self.empty)
+        self.notes.setMouseTracking(True)
+        self.notes.setUniformItemSizes(True)
+        self.notes.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.notes.setItemDelegate(NoteRow(self))
+        self.content.addWidget(self.notes)
+        self.blank = QWidget()
+        blank = QVBoxLayout(self.blank)
+        blank.setContentsMargins(18, 8, 18, 8)
+        blank.setSpacing(6)
+        blank.addStretch()
+        self.empty_icon = label("")
+        self.empty_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        blank.addWidget(self.empty_icon)
+        self.empty = label("", "field", True)
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        blank.addWidget(self.empty)
+        self.empty_help = hint("")
+        self.empty_help.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        blank.addWidget(self.empty_help)
+        self.retry = button("Yeniden dene", self.fetch_notes)
+        blank.addWidget(self.retry, 0, Qt.AlignmentFlag.AlignCenter)
+        blank.addStretch()
+        self.content.addWidget(self.blank)
         self.default = Switch("Seçimi varsayılan yap")
         self.root.addWidget(self.default)
         row = QHBoxLayout()
@@ -82,30 +105,44 @@ class NotePicker(Panel):
         self.search.installEventFilter(self)
         self.search.setFocus()
         if config.remote:
-            self.count.setText("Notlar alınıyor…")
-            self.choose.setEnabled(False)
-            self.fetch = FetchNotes(config)
-            self.fetch.finished.connect(self.populate)
-            self.fetch.start()
+            self.fetch_notes()
         else:
             self.populate(note_names(Path(config.folder)), "")
+
+    def show_message(self, title, detail, glyph, retry=False):
+        self.content.setCurrentWidget(self.blank)
+        self.empty_icon.setPixmap(icon(glyph, self.last_colors.muted, 28).pixmap(28, 28))
+        self.empty.setText(title)
+        self.empty_help.setText(detail)
+        self.retry.setVisible(retry)
+        self.default.setEnabled(False)
+        self.choose.setEnabled(False)
+
+    def fetch_notes(self):
+        self.count.clear()
+        self.search.setEnabled(False)
+        self.show_message("Notlar alınıyor…", "Nextcloud", "cloud")
+        self.fetch = FetchNotes(self.config)
+        self.fetch.finished.connect(self.populate)
+        self.fetch.start()
 
     @Slot(list, str)
     def populate(self, names, error):
         if error:
-            self.count.clear()
-            self.empty.setText(error)
-            self.empty.show()
-            self.search.setEnabled(False)
+            self.show_message("Notlar alınamadı", error, "cloud", retry=True)
             return
+        self.search.setEnabled(True)
+        self.notes.clear()
+        self.notes.setUpdatesEnabled(False)
         for name in dict.fromkeys([self.config.default_note, self.target, *names]):
             default = name == self.config.default_note
             title = name.removesuffix(".md")
             item = QListWidgetItem(title + ("   ·   Varsayılan" if default else ""), self.notes)
             item.setData(Qt.ItemDataRole.UserRole, name)
             item.setToolTip(name)
-            item.setIcon(icon("star" if default else "note", self.last_colors.muted))
+        self.notes.setUpdatesEnabled(True)
         self.filter_notes(self.search.text())
+        self.search.setFocus()
 
     def eventFilter(self, obj, event):
         if (
@@ -119,12 +156,13 @@ class NotePicker(Panel):
         return super().eventFilter(obj, event)
 
     def filter_notes(self, query):
+        query_key = query.casefold().replace("\u0307", "")
         matches = []
         preferred = None
         for i in range(self.notes.count()):
             item = self.notes.item(i)
             name = item.data(Qt.ItemDataRole.UserRole)
-            match = query.casefold() in name.casefold()
+            match = query_key in name.casefold().replace("\u0307", "")
             item.setHidden(not match)
             if match:
                 matches.append(i)
@@ -134,8 +172,13 @@ class NotePicker(Panel):
             preferred if preferred is not None else (matches[0] if matches else -1)
         )
         self.count.setText(f"{len(matches)} not")
-        self.empty.setVisible(not matches)
-        self.choose.setEnabled(bool(matches))
+        if not matches:
+            self.show_message("Eşleşen not yok", "Başka bir not veya klasör adı dene.", "search")
+            return
+        self.content.setCurrentWidget(self.notes)
+        self.choose.setEnabled(True)
+        self.default.setEnabled(True)
+        self.notes.scrollToItem(self.notes.currentItem())
 
     def accept_selection(self):
         if self.choose.isEnabled() and self.notes.currentItem():

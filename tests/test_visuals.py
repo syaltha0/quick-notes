@@ -149,3 +149,38 @@ def test_popup_tracks_active_choice_and_escape_cancels(app, editor):
     assert dialog.isVisible()
     dialog.reject()
     dialog.deleteLater()
+
+
+def test_unicode_folder_and_empty_state(editor, app):
+    folder = editor.data / "İş"
+    folder.mkdir()
+    (folder / "Haftalık plan.md").touch()
+    picker = NotePicker(editor, editor.config, editor.target)
+    picker.show()
+    app.processEvents()
+    picker.search.setText("iş")
+    assert picker.selected() == "İş/Haftalık plan.md"
+    assert picker.content.currentWidget() == picker.notes
+    picker.search.setText("sonuçsuz")
+    assert picker.content.currentWidget() == picker.blank
+    assert not picker.choose.isEnabled() and not picker.default.isEnabled()
+    picker.search.clear()
+    assert picker.choose.isEnabled() and picker.default.isEnabled()
+    picker.reject()
+    picker.deleteLater()
+
+
+def test_reader_error_can_retry_without_closing(picker, monkeypatch, app):
+    from quicknote.components import FetchNotes
+
+    def succeed(self):
+        self.finished.emit(["İş/Program.md"], "")
+
+    monkeypatch.setattr(FetchNotes, "start", succeed)
+    picker.populate([], "Ağ bağlantısı yok.")
+    assert picker.retry.isVisible() and not picker.choose.isEnabled()
+    picker.retry.click()
+    app.processEvents()
+    assert picker.search.isEnabled() and picker.choose.isEnabled()
+    assert not picker.retry.isVisible()
+    assert picker.notes.count() == 2
