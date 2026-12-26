@@ -54,6 +54,19 @@ def test_undo_keeps_other_pictures(notes, pasted):
     assert [p.name for p in (Path(notes.folder) / FOLDER).iterdir()] == [first]
 
 
+def test_same_picture_can_be_saved_again(notes, pasted):
+    text = f"![](pasted/{pasted.add(b'1')})"
+    save_entry(notes, text, "A.md", pasted)
+    undo_note(save_entry(notes, text, "A.md", pasted))
+    # The first entry still needs the shared file.
+    (stored,) = (Path(notes.folder) / FOLDER).iterdir()
+    assert stored.read_bytes() == b"1"
+    stored.write_bytes(b"from another device")
+    save_entry(notes, text, "A.md", pasted)
+    contents = {p.read_bytes() for p in (Path(notes.folder) / FOLDER).iterdir()}
+    assert contents == {b"1", b"from another device"}
+
+
 def test_failed_save_leaves_no_picture(notes, pasted):
     (Path(notes.folder) / "A.md").write_bytes(b"\xff\xfe\x00")
     with pytest.raises(ValueError):

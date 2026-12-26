@@ -154,13 +154,15 @@ class NotePicker(Panel):
     def give_key(self, event) -> bool:
         """Alt and a letter mark the selected note. The same key again removes the mark."""
         item = self.notes.currentItem()
+        if event.modifiers() != Qt.KeyboardModifier.AltModifier or not item:
+            return False
         native = pressed_key(event, self.keys) if self.keys else ""
         char = native or key_char(event.text()) or key_char(chr(event.key() & 0xFFFF))
-        if event.modifiers() != Qt.KeyboardModifier.AltModifier or not char or not item:
+        if not char:
             return False
         name = item.data(NAME)
         if self.keys.get(char) == name:
-            del self.keys[char]
+            self.keys = {k: v for k, v in self.keys.items() if k != char}
         else:
             self.keys = {k: v for k, v in self.keys.items() if v != name} | {char: name}
         self.notes.viewport().update()

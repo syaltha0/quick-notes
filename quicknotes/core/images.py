@@ -4,6 +4,7 @@ They wait in the app's own folder, and the text points to them there. Saving cop
 the note and points the text to the copy, so a draft or a queued entry never loses its pictures.
 """
 
+import filecmp
 import re
 import secrets
 import shutil
@@ -101,24 +102,35 @@ def contains(note: str, entry: str) -> bool:
     return re.search("".join(parts), note) is not None
 
 
-def store_beside(note: Path, root: Path, pictures: list[Path]) -> dict[str, Path]:
-    """Copy pictures into the attachments folder next to a local note."""
+def store_beside(
+    note: Path, root: Path, pictures: list[Path]
+) -> tuple[dict[str, Path], list[Path]]:
+    """Copy pictures into the attachments folder next to a local note.
+
+    Returns where each picture is, and which of these files are new.
+    """
     folder = note.parent / FOLDER
     if folder.is_symlink() or not folder.resolve().is_relative_to(root.resolve()):
         raise ValueError(_("Notes can only be saved inside the notes folder."))
     folder.mkdir(parents=True, exist_ok=True)
-    stored: dict[str, Path] = {}
+    places: dict[str, Path] = {}
+    new: list[Path] = []
     try:
         for picture in pictures:
             target = folder / picture.name
+            if target.is_file() and not filecmp.cmp(picture, target, shallow=False):
+                target = folder / f"{picture.stem}-{secrets.token_hex(2)}{picture.suffix}"
+            places[picture.name] = target
+            if target.is_file():
+                continue  # An earlier entry already brought this picture.
             # Exclusive, so a file that came from another device is never overwritten.
             with picture.open("rb") as source, target.open("xb") as copy:
-                stored[picture.name] = target
+                new.append(target)
                 shutil.copyfileobj(source, copy)
     except OSError:
-        discard(list(stored.values()))
+        discard(new)
         raise
-    return stored
+    return places, new
 
 
 def discard(files: list[Path]) -> None:

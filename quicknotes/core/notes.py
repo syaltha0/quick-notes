@@ -111,14 +111,14 @@ def save_entry(config: Options, text: str, target: str, pasted: Pasted) -> Recei
     if not pictures:
         return save_note(config, text, target)
     root = Path(config.folder)
-    stored = store_beside(locate(config, target), root, pictures)
-    names = {name: f"{FOLDER}/{path.name}" for name, path in stored.items()}
+    places, new = store_beside(locate(config, target), root, pictures)
+    names = {name: f"{FOLDER}/{path.name}" for name, path in places.items()}
     try:
         receipt = save_note(config, relink(text, names.get), target)
     except Exception:
-        discard(list(stored.values()))
+        discard(new)
         raise
-    return replace(receipt, files=tuple(stored.values()))
+    return replace(receipt, files=tuple(new))
 
 
 def read_note(config: Options, target: str) -> str | None:

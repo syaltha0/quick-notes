@@ -9,10 +9,10 @@ from threading import Event
 
 import pytest
 from PySide6.QtCore import QEvent, QMimeData, QPoint, QRect, Qt, QThreadPool, QTimer
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QColorDialog, QMessageBox
 
 from install_linux import install, uninstall
 from quicknotes.app import QtText, Resident, load
@@ -192,6 +192,23 @@ def test_changes_are_saved_while_the_dialog_stays_open(app, window):
     assert fresh.appearance.theme.value() == "laurel" and not fresh.revert.isVisible()
     fresh.reject()
     fresh.deleteLater()
+
+
+def test_cancelled_color_returns_to_the_previous_one(window, monkeypatch):
+    dialog = Settings(window, window.config, window.apply_options)
+    accent = dialog.appearance.accent
+    accent.set_value("coral")
+    answers = [QColor(), QColor("#336699"), QColor()]
+    monkeypatch.setattr(QColorDialog, "getColor", lambda *args: answers.pop(0))
+    custom = accent.group.button(len(accent.names) - 1)
+    seen = []
+    accent.changed.connect(lambda: seen.append(accent.value()))
+    custom.click()
+    assert accent.value() == "coral" and "auto" not in seen
+    custom.click()
+    assert accent.value() == "#336699"
+    custom.click()
+    assert accent.value() == "#336699"
 
 
 def test_language_changes_inside_the_open_dialog(window):
@@ -403,7 +420,9 @@ def test_picker_gives_and_takes_note_keys(window):
     assert window.config.note_keys == {"k": "Kitaplar.md"}
     QTest.keyClick(picker.search, Qt.Key.Key_M, ALT)
     assert load_options(window.data / "settings.json").note_keys == {"m": "Kitaplar.md"}
+    stored = window.config
     QTest.keyClick(picker.notes, Qt.Key.Key_M, ALT)
+    assert stored.note_keys == {"m": "Kitaplar.md"}
     assert window.config.note_keys == {}
     picker.reject()
 

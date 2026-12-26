@@ -152,8 +152,10 @@ class Swatches(QWidget):
         self.arrange(4 if themes else len(self.names))
         if not themes:
             self.grid.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        # What a cancelled color dialog returns to.
+        self.previous = "auto"
         self.set_value(current)
-        self.group.idToggled.connect(lambda _id, checked: self.changed.emit() if checked else None)
+        self.group.idToggled.connect(self.toggled)
         if not themes:
             self.group.button(len(self.names) - 1).clicked.connect(self.pick)
 
@@ -178,13 +180,23 @@ class Swatches(QWidget):
             self.arrange(max(1, min(len(self.names), (self.width() + 3) // 39)))
         super().resizeEvent(event)
 
+    def toggled(self, _index: int, checked: bool):
+        if not checked:
+            return
+        if self.key() != "custom":
+            self.previous = self.key()
+        elif not self.custom:
+            return  # Counts once a color was picked.
+        self.changed.emit()
+
     def pick(self):
         start = QColor(self.custom or self.window().last_colors.accent)  # ty: ignore[missing-attribute]
         color = QColorDialog.getColor(start, self, _("Accent color"))
         if color.isValid():
             self.custom = color.name()
         elif not self.custom:
-            self.set_value("auto")
+            self.set_value(self.previous)
+            return
         self.changed.emit()
 
     def key(self) -> str:
@@ -201,4 +213,7 @@ class Swatches(QWidget):
         if value.startswith("#"):
             self.custom = value
         keys = list(self.names)
-        self.group.button(keys.index(key) if key in keys else 0).setChecked(True)
+        key = key if key in keys else keys[0]
+        if key != "custom":
+            self.previous = key
+        self.group.button(keys.index(key)).setChecked(True)
