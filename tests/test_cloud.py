@@ -93,7 +93,7 @@ def test_https_does_not_retry_or_redirect(status):
         assert exc.value.rejected == (status < 500)
         assert conn.request.call_count == 1
         assert conn.request.call_args.args[1] == "/nextcloud/index.php/apps/notes/api/v1/notes/12"
-        assert conn.request.call_args.args[3]["If-Match"] == "v1"
+        assert conn.request.call_args.args[3]["If-Match"] == '"v1"'
         conn.close.assert_called_once()
 
 

@@ -119,7 +119,8 @@ class Nextcloud:
             payload = json.dumps(body, ensure_ascii=False).encode()
             headers["Content-Type"] = "application/json"
         if etag:
-            headers["If-Match"] = etag
+            # HTTP entity tags are quoted. Without the quotes, Notes answers 412 every time.
+            headers["If-Match"] = f'"{etag}"'
         # Redirects are never followed, so the login stays with the server the user typed.
         connection = http.client.HTTPSConnection(self.url.netloc, timeout=12)
         try:
