@@ -5,6 +5,7 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
 
 import pytest
 from PySide6.QtCore import QMimeData, QPoint, QRect, Qt, QThreadPool, QTimer
@@ -404,6 +405,38 @@ def test_offline_entries_wait_and_are_sent_later(remote, monkeypatch):
     assert sent == [("Quick Notes.md", "bir"), ("Quick Notes.md", "iki")]
     assert remote.pending() == 0 and not remote.retry.isActive()
     assert notices == ["Waiting for a connection"] * 2 + ["Entries sent"]
+
+
+def test_background_sending_never_blocks_typing(remote, monkeypatch):
+    sent, gate = [], Event()
+
+    def append(self, name, text, **kwargs):
+        if text == "eski":
+            gate.wait(5)
+        sent.append(text)
+
+    monkeypatch.setattr("quicknotes.cloud.Nextcloud.append", append)
+    remote.outbox.add(remote.config, "A.md", "eski")
+    remote.send_pending()
+    QTest.keyClicks(remote.editor, "yeni")
+    assert remote.editor.toPlainText() == "yeni" and remote.submit.isEnabled()
+    QTest.keyClick(remote.editor, Qt.Key.Key_Return)
+    QTest.keyClick(remote.editor, Qt.Key.Key_Return)
+    assert remote.editor.isReadOnly()
+    gate.set()
+    settle(remote)
+    assert sent == ["eski", "yeni"]
+    assert not remote.isVisible() and not remote.editor.toPlainText()
+
+
+def test_quit_waits_for_the_running_save(window, monkeypatch):
+    left = []
+    monkeypatch.setattr(QApplication, "quit", lambda: left.append(note(window)))
+    window.add("son")
+    window.quit()
+    assert not left
+    settle(window)
+    assert left == ["son\n"]
 
 
 def test_stuck_entry_does_not_hold_back_new_ones(remote, monkeypatch):

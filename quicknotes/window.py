@@ -62,7 +62,10 @@ class NoteWindow(QWidget):
         self.done: Callable[[Job], None] = lambda job: None
         self.receipt: Receipt | None = None
         self.receipt_text = ""
-        self.waiting: list[tuple[str, str]] = []
+        self.waiting: list[tuple[str, str, bool]] = []
+        # True while the user waits for a save. Background work never blocks typing.
+        self.locked = False
+        self.quitting = False
         self.wayland = QApplication.platformName().startswith("wayland")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.hotkey = Hotkey(self.reveal)
@@ -332,7 +335,7 @@ class NoteWindow(QWidget):
         if (
             self.config.hide_on_blur
             and self.isVisible()
-            and not self.job
+            and not self.locked
             and QApplication.applicationState() != Qt.ApplicationState.ApplicationActive
         ):
             self.dismiss()
@@ -342,7 +345,7 @@ class NoteWindow(QWidget):
         self.dismiss()
 
     def dismiss(self):
-        if self.job:
+        if self.locked:
             return
         if not self.editor.toPlainText():
             self.target = self.config.default_note
@@ -358,7 +361,8 @@ class NoteWindow(QWidget):
 
     def quit(self):
         if self.job:
-            self.reveal()
+            # Leave as soon as the running save has an answer, so no entry is lost.
+            self.quitting = True
             return
         if self.editor.toPlainText() and (not self.config.drafts or not self.write_draft()):
             self.reveal()
@@ -439,17 +443,18 @@ class NoteWindow(QWidget):
 
     # Saving
 
-    def busy(self, active):
+    def lock(self, active):
+        self.locked = active
         self.editor.setReadOnly(active)
         for widget in (self.submit, self.folder, self.prefs, self.close_button):
             widget.setEnabled(not active)
 
-    def run(self, work, done):
+    def run(self, work, done, *, lock):
         self.done = done
         self.job = Job(work)
         # A bound method of this widget is delivered on the interface thread.
         self.job.finished.connect(self.finish)
-        self.busy(True)
+        self.lock(lock)
         self.job.start()
 
     def working(self) -> bool:
@@ -460,13 +465,17 @@ class NoteWindow(QWidget):
         if job is None:
             return
         job.deleteLater()
-        self.busy(False)
+        self.lock(False)
         self.done(job)
         if self.waiting and not self.working():
-            self.start_save(*self.waiting.pop(0), typed=False)
+            text, target, typed = self.waiting.pop(0)
+            self.start_save(text, target, typed=typed)
+        elif self.quitting and not self.working():
+            self.quitting = False
+            self.quit()
 
     def save(self):
-        if self.job:
+        if self.locked:
             return
         text = self.editor.toPlainText()
         if not text.strip():
@@ -474,7 +483,12 @@ class NoteWindow(QWidget):
             self.editor.setFocus()
             return
         self.write_draft()
-        self.start_save(text, self.target, typed=True)
+        if self.job:
+            self.waiting.append((text, self.target, True))
+            self.tell(_("Saving…"))
+            self.lock(True)
+        else:
+            self.start_save(text, self.target, typed=True)
 
     def add(self, text, target=""):
         """Save text that came from the command line, without opening the window."""
@@ -482,7 +496,7 @@ class NoteWindow(QWidget):
             return
         target = note_name(target or self.config.default_note, remote=self.config.remote)
         if self.job:
-            self.waiting.append((text, target))
+            self.waiting.append((text, target, False))
         else:
             self.start_save(text, target, typed=False)
 
@@ -490,10 +504,12 @@ class NoteWindow(QWidget):
         config, now = self.config, datetime.now()
         entry = format_entry(config, text, now)
         name = expand_name(target, now)
-        self.tell(_("Saving…"))
+        if typed:
+            self.tell(_("Saving…"))
         self.run(
             lambda: self.deliver(config, entry, name),
             lambda job: self.saved(job, text, target, typed),
+            lock=typed,
         )
 
     def deliver(self, config, entry, name) -> Receipt | None:
@@ -547,7 +563,6 @@ class NoteWindow(QWidget):
             self.notice.emit(_("Saved"), name)
         self.schedule_retry()
         if not typed:
-            self.status.clear()
             return
         self.editor.clear()
         self.target = self.config.default_note
@@ -579,6 +594,7 @@ class NoteWindow(QWidget):
                 else undo_note(receipt)
             ),
             lambda job: self.undone(job, receipt),
+            lock=True,
         )
 
     def undone(self, job, receipt):
@@ -614,7 +630,7 @@ class NoteWindow(QWidget):
         if self.job or not self.pending():
             return
         config = self.config
-        self.run(lambda: self.outbox.flush(config), lambda job: self.sent(job, report))
+        self.run(lambda: self.outbox.flush(config), lambda job: self.sent(job, report), lock=False)
 
     def sent(self, job, report):
         self.schedule_retry()
@@ -658,12 +674,12 @@ class NoteWindow(QWidget):
 
     def jump(self, slot):
         names = self.recent()
-        if not self.job and slot <= len(names):
+        if not self.locked and slot <= len(names):
             self.set_target(names[slot - 1])
             announce(self.folder, self.folder.accessibleName())
 
     def pick_note(self):
-        if self.job:
+        if self.locked:
             return
         dialog = NotePicker(self, self.config, self.target, self.recent()[1:])
         if dialog.exec() and dialog.notes.currentItem():
@@ -718,7 +734,7 @@ class NoteWindow(QWidget):
         self.schedule_retry()
 
     def settings(self):
-        if self.job or QApplication.activeModalWidget():
+        if self.locked or QApplication.activeModalWidget():
             return
         visible = self.isVisible()
         before = self.config
