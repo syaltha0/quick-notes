@@ -96,8 +96,13 @@ def test_popup_surfaces_follow_panel_instead_of_os(app, editor, name, theme):
         app.processEvents()
         assert popup.isVisible()
         assert abs(popup.width() - box.width()) <= 1
-        # The list opens below the box and leaves it visible.
-        assert popup.y() > box.mapToGlobal(box.rect().bottomLeft()).y()
+        # The list opens below the box, or above it on a short display. It never covers it.
+        top = box.mapToGlobal(box.rect().topLeft()).y()
+        room = box.screen().availableGeometry().bottom() - top - box.height()
+        if room > popup.height() + 8:
+            assert popup.y() >= top + box.height()
+        else:
+            assert popup.geometry().bottom() < top
         image = popup.grab().toImage()
         y = round(3 * image.devicePixelRatio())
         expected = QColor(dialog.last_colors.paper)
