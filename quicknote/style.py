@@ -1,0 +1,171 @@
+"""Colors, vector artwork and Qt widget styles."""
+
+from dataclasses import dataclass, replace
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QApplication
+
+from .storage import Options
+
+
+@dataclass(frozen=True)
+class Colors:
+    paper: str
+    ink: str
+    muted: str
+    line: str
+    soft: str
+    accent: str
+    button_ink: str
+    dark: bool = False
+
+
+THEMES = {
+    "Defne": Colors("#fffef9", "#1b322b", "#53675f", "#dce4db", "#ebf2e9", "#23694f", "#ffffff"),
+    "Gece": Colors(
+        "#1b2029", "#f3f6ff", "#b0bed1", "#394352", "#2a3443", "#9dc5ff", "#14273d", True
+    ),
+    "Lavanta": Colors("#fcf9ff", "#32253e", "#6c5b78", "#e6ddeb", "#f1eafa", "#705093", "#ffffff"),
+    "Kâğıt": Colors("#fff8eb", "#382b21", "#74604e", "#e4d7c5", "#f4e9d6", "#94452d", "#ffffff"),
+    "Yüksek kontrast": Colors(
+        "#000000", "#ffffff", "#ffffff", "#ffffff", "#222222", "#ffed41", "#000000", True
+    ),
+}
+ACCENTS = {
+    "Yeşil": ("#176348", "#8ee3bd"),
+    "Mavi": ("#2058ab", "#99caff"),
+    "Mor": ("#7141a1", "#ddafff"),
+    "Mercan": ("#a43e35", "#ffada0"),
+}
+
+
+def colors(config: Options) -> Colors:
+    theme = config.theme
+    if theme == "Sistem":
+        dark = QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
+        theme = "Gece" if dark else "Defne"
+    c = THEMES.get(theme, THEMES["Defne"])
+    if config.accent in ACCENTS and theme != "Yüksek kontrast":
+        c = replace(c, accent=ACCENTS[config.accent][int(c.dark)])
+    return c
+
+
+PATHS = {
+    "close": "M6 6l12 12M6 18L18 6",
+    "settings": "M3 7h4m4 0h10M3 17h10m4 0h4 M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0",
+    "folder": "M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z M3 10h18",
+    "enter": "M20 5v8a2 2 0 0 1-2 2H4m5-5-5 5 5 5",
+    "check": "M4 12l5 5L20 6",
+    "down": "M5 9l7 7 7-7",
+    "up": "M5 15l7-7 7 7",
+}
+
+
+def icon(name: str, color: str, size: int = 20) -> QIcon:
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{PATHS[name]}" stroke="{color}" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>'
+    return render(svg, size)
+
+
+def render(svg: str, size: int) -> QIcon:
+    pixmap = QPixmap(size * 3, size * 3)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    QSvgRenderer(svg.encode()).render(painter)
+    painter.end()
+    pixmap.setDevicePixelRatio(3)
+    return QIcon(pixmap)
+
+
+def logo(size: int = 64) -> QIcon:
+    return render(
+        """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+    <rect width="64" height="64" rx="18" fill="#19624d"/>
+    <path d="M15 15Q15 12 19 12H45Q49 12 49 16V38L35 52H19Q15 52 15 48Z" fill="#fffde9"/>
+    <path d="M35 52V42Q35 38 39 38H49Z" fill="#a7d9a9"/>
+    <path d="M23 23H40M23 31H34" stroke="#19624d" stroke-width="4" stroke-linecap="round"/>
+    </svg>""",
+        size,
+    )
+
+
+def palette(c: Colors) -> QPalette:
+    p = QPalette()
+    roles = QPalette.ColorRole
+    for role, value in {
+        roles.Window: c.paper,
+        roles.Base: c.paper,
+        roles.Button: c.soft,
+        roles.WindowText: c.ink,
+        roles.Text: c.ink,
+        roles.ButtonText: c.ink,
+        roles.Mid: c.muted,
+        roles.Dark: c.muted,
+        roles.Light: c.line,
+        roles.PlaceholderText: c.muted,
+        roles.Highlight: c.accent,
+        roles.HighlightedText: c.button_ink,
+        roles.ToolTipBase: c.paper,
+        roles.ToolTipText: c.ink,
+        roles.Link: c.accent,
+    }.items():
+        p.setColor(role, QColor(value))
+    return p
+
+
+def indicators(c: Colors, directory: str) -> str:
+    # Qt stylesheets require file URLs for custom control images.
+    def url(name: str, color: str) -> str:
+        path = f"{directory}/{name}-{color[1:]}.png"
+        icon(name, color).pixmap(36, 36).save(path)
+        return f'url("{path}")'
+
+    down = url("down", c.muted)
+    return f"""
+    QComboBox::down-arrow {{ image: {down}; width: 16px; height: 16px; }}
+    QSpinBox::up-arrow {{ image: {url("up", c.muted)}; width: 12px; height: 12px; }}
+    QSpinBox::down-arrow {{ image: {down}; width: 12px; height: 12px; }}
+    QCheckBox::indicator:checked {{ image: {url("check", c.button_ink)}; }}
+    """
+
+
+def sheet(c: Colors) -> str:
+    hover = (
+        QColor(c.accent).darker(113).name() if not c.dark else QColor(c.accent).lighter(110).name()
+    )
+    return f"""
+    QDialog, QMenu, QTabWidget::pane {{ background: {c.paper}; color: {c.ink}; }}
+    QFrame#card {{ background: {c.paper}; border: 1px solid {c.line}; border-radius: 20px; }}
+    QLabel, QCheckBox, QRadioButton {{ color: {c.ink}; background: transparent; }}
+    QLabel#brand {{ font-size: 16px; font-weight: 600; }}
+    QLabel#secondary {{ color: {c.muted}; font-size: 13px; }}
+    QFrame#rule {{ background: {c.line}; border: none; }}
+    QPlainTextEdit {{ background: transparent; color: {c.ink}; placeholder-text-color: {c.muted}; border: 0; padding: 0; }}
+    QPushButton, QToolButton {{ color: {c.ink}; background: {c.soft};
+        border: 2px solid transparent; border-radius: 9px; padding: 6px 12px; font-weight: 500; }}
+    QToolButton {{ padding: 4px; background: transparent; }}
+    QPushButton#folder {{ padding: 5px; color: {c.muted}; background: transparent; }}
+    QPushButton:hover, QToolButton:hover, QPushButton#folder:hover {{ background: {c.soft}; color: {c.accent}; }}
+    QPushButton#primary {{ background: {c.accent}; color: {c.button_ink};
+        font-size: 14px; font-weight: 600; padding: 7px 14px; }}
+    QPushButton#primary:hover {{ background: {hover}; }}
+    QPushButton:focus, QToolButton:focus, QPushButton#folder:focus {{ border: 2px solid {c.accent}; }}
+    QPushButton#primary:focus {{ border: 2px solid {c.button_ink}; }}
+    QLineEdit, QSpinBox, QComboBox {{ border: 1px solid {c.line}; border-radius: 6px;
+        padding: 6px; background: {c.paper}; color: {c.ink}; min-height: 20px; }}
+    QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid {c.accent}; }}
+    QComboBox::drop-down {{ border: 0; width: 26px; }}
+    QSpinBox::up-button, QSpinBox::down-button {{ border: 0; width: 20px; }}
+    QTabWidget::pane {{ border: none; border-top: 1px solid {c.line}; }}
+    QTabBar::tab {{ color: {c.muted}; background: transparent; padding: 9px 12px; border-bottom: 2px solid transparent; }}
+    QTabBar::tab:selected {{ color: {c.accent}; border-bottom-color: {c.accent}; font-weight: 600; }}
+    QCheckBox {{ spacing: 9px; padding: 4px 0; }}
+    QCheckBox::indicator {{ width: 14px; height: 14px; border: 2px solid {c.muted}; border-radius: 5px; }}
+    QCheckBox::indicator:checked {{ background: {c.accent}; border: 2px solid {c.accent}; }}
+    QCheckBox:focus {{ color: {c.accent}; text-decoration: underline; }}
+    QMenu {{ border: 1px solid {c.line}; padding: 5px; }}
+    QMenu::item {{ padding: 7px 16px; border-radius: 5px; }}
+    QMenu::item:selected {{ background: {c.accent}; color: {c.button_ink}; }}
+    QToolTip {{ background: {c.paper}; color: {c.ink}; border: 1px solid {c.line}; padding: 4px; }}
+    """
