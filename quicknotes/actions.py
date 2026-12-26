@@ -12,6 +12,7 @@ class CaptureButton(QPushButton):
         super().__init__()
         self.primary = primary
         self.ctrl = False
+        self.compact = False
         self.caption = ""
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(
@@ -33,6 +34,11 @@ class CaptureButton(QPushButton):
         self.setText(text.replace("&", "&&"))
         self.updateGeometry()
 
+    def set_compact(self, compact):
+        """Drop the key reminder on displays where the target name needs the space."""
+        self.compact = compact
+        self.updateGeometry()
+
     def label_font(self):
         font = QFont(self.font())
         font.setPixelSize(14 if self.primary else 13)
@@ -41,7 +47,9 @@ class CaptureButton(QPushButton):
 
     def sizeHint(self):
         width = QFontMetrics(self.label_font()).horizontalAdvance(self.caption)
-        extra = (92 if self.ctrl else 63) if self.primary else 66
+        extra = 66
+        if self.primary:
+            extra = 28 if self.compact else 92 if self.ctrl else 63
         return QSize(width + extra, 38)
 
     def minimumSizeHint(self):
@@ -55,13 +63,13 @@ class CaptureButton(QPushButton):
         if self.underMouse() or self.isDown():
             if self.primary:
                 background = background.lighter(108) if c.dark else background.darker(110)
-            else:
-                background = QColor(c.line if c.line != "#ffffff" else c.soft)
+            elif not c.contrast:
+                background = QColor(c.line)
         if not self.isEnabled():
             p.setOpacity(0.55)
         p.setBrush(background)
-        p.setPen(Qt.PenStyle.NoPen)
-        area = QRectF(self.rect())
+        p.setPen(QPen(QColor(c.line), 1) if c.contrast else Qt.PenStyle.NoPen)
+        area = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         p.drawRoundedRect(area, 10, 10)
         if self.hasFocus():
             p.setBrush(Qt.BrushStyle.NoBrush)
@@ -73,7 +81,8 @@ class CaptureButton(QPushButton):
             p.drawText(
                 self.rect().adjusted(14, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, self.caption
             )
-            self.draw_shortcut(p)
+            if not self.compact:
+                self.draw_shortcut(p)
         else:
             self.glyph.paint(p, QRect(11, 10, 18, 18))
             self.chevron.paint(p, QRect(self.width() - 25, 11, 16, 16))

@@ -4,7 +4,12 @@ from PySide6.QtCore import QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate
 
+from .i18n import _
 from .style import icon
+
+NAME = Qt.ItemDataRole.UserRole
+CREATE = Qt.ItemDataRole.UserRole + 1
+SLOT = Qt.ItemDataRole.UserRole + 2
 
 
 class NoteRow(QStyledItemDelegate):
@@ -15,18 +20,22 @@ class NoteRow(QStyledItemDelegate):
         self.note = icon("note", c.muted)
         self.active_note = icon("note", c.accent)
         self.star = icon("star", c.accent)
+        self.plus = icon("plus", c.accent)
         self.check = icon("check", c.accent)
 
     def sizeHint(self, option, index):
         # Five whole rows fit at the default panel size, including two-line rows.
-        return QSize(160, 46)
+        return QSize(120, 46)
 
     def paint(self, painter, option, index):
-        name = index.data(Qt.ItemDataRole.UserRole)
+        name = index.data(NAME)
         if not name:
             return
-        category, _, title = name.rpartition("/")
+        create = bool(index.data(CREATE))
+        category, _sep, title = name.rpartition("/")
         title = title.removesuffix(".md")
+        if create:
+            title = _("New note: {name}").format(name=title)
         default = name == self.picker.config.default_note
         c = self.picker.last_colors
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
@@ -43,7 +52,7 @@ class NoteRow(QStyledItemDelegate):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(fill)
             painter.drawRoundedRect(area, 9, 9)
-        if focused:
+        if focused or (selected and c.contrast):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(c.accent), 1.4))
             painter.drawRoundedRect(QRectF(area).adjusted(1, 1, -1, -1), 8, 8)
@@ -51,7 +60,15 @@ class NoteRow(QStyledItemDelegate):
         mid = area.center().y()
         left = area.left() + 12
         right = area.right() - 12
-        mark = self.star if default else self.active_note if selected else self.note
+        mark = (
+            self.plus
+            if create
+            else self.star
+            if default
+            else self.active_note
+            if selected
+            else self.note
+        )
         mark.paint(painter, QRect(left, mid - 9, 19, 19))
         left += 30
         if selected:
@@ -60,25 +77,30 @@ class NoteRow(QStyledItemDelegate):
 
         detail = QFont(option.font)
         detail.setPixelSize(12)
-        detail_width = QFontMetrics(detail)
-        if default and right - left > 185:
-            badge = "Varsayılan"
-            badge_width = detail_width.horizontalAdvance(badge)
+        metrics = QFontMetrics(detail)
+        slot = index.data(SLOT)
+        badges = [_("Default")] if default else []
+        if slot:
+            badges.insert(0, f"Ctrl+{slot}")
+        for badge in badges:
+            width = metrics.horizontalAdvance(badge)
+            if right - left - width < 150:
+                continue
             painter.setFont(detail)
-            painter.setPen(QColor(c.accent))
+            painter.setPen(QColor(c.accent if badge == badges[-1] and default else c.muted))
             painter.drawText(
-                QRect(right - badge_width - 2, area.y(), badge_width + 2, area.height()),
+                QRect(right - width - 2, area.y(), width + 2, area.height()),
                 Qt.AlignmentFlag.AlignCenter,
                 badge,
             )
-            right -= badge_width + 16
+            right -= width + 14
 
         title_font = QFont(option.font)
         title_font.setPixelSize(14)
         if selected:
             title_font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(title_font)
-        painter.setPen(QColor(c.accent if selected else c.ink))
+        painter.setPen(QColor(c.accent if selected or create else c.ink))
         width = max(0, right - left)
         title_rect = QRect(left, mid - 11 - (9 if category else 0), width, 23)
         align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -93,7 +115,7 @@ class NoteRow(QStyledItemDelegate):
             painter.drawText(
                 QRect(left, mid + 2, width, 19),
                 align,
-                detail_width.elidedText(
+                metrics.elidedText(
                     category.replace("/", "  /  "), Qt.TextElideMode.ElideLeft, width
                 ),
             )

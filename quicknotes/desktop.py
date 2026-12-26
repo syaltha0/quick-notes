@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QAbstractNativeEventFilter, QTimer
 from PySide6.QtWidgets import QApplication
 
+from .i18n import _
 from .storage import atomic_write
 
 WINDOWS = sys.platform == "win32"
@@ -32,10 +33,10 @@ def key_codes(shortcut: str) -> tuple[int, int]:
         vk = 32
     else:
         raise ValueError(
-            "Ctrl, Alt veya Win ile bir harf, rakam ya da boşluk seç. F tuşları da kullanılabilir (F12 hariç)."
+            _("Use Ctrl, Alt or Win with a letter, a digit or Space. F keys also work, except F12.")
         )
     if set(modifiers) - codes.keys() or set(modifiers) == {"Shift"}:
-        raise ValueError("Ctrl, Alt veya Win içeren bir kısayol seç.")
+        raise ValueError(_("Pick a shortcut that includes Ctrl, Alt or Win."))
     return 0x4000 | sum(codes[m] for m in set(modifiers)), vk
 
 
@@ -48,7 +49,7 @@ class Hotkey(QAbstractNativeEventFilter):
         if WINDOWS:
             app = QApplication.instance()
             if app is None:
-                raise RuntimeError("Qt uygulaması başlatılmadı.")
+                raise RuntimeError("QApplication is not running")
             app.installNativeEventFilter(self)
 
     def bind(self, shortcut: str):
@@ -57,7 +58,11 @@ class Hotkey(QAbstractNativeEventFilter):
         flags, vk = key_codes(shortcut)
         new_id = self.identifier ^ 1
         if not user32.RegisterHotKey(None, new_id, flags, vk):
-            raise ValueError(f"{shortcut} kullanılamıyor. Ayarlardan başka bir kısayol seç.")
+            raise ValueError(
+                _("{shortcut} is taken. Pick another shortcut in Settings.").format(
+                    shortcut=shortcut
+                )
+            )
         self.unbind()
         self.identifier = new_id
         self.current = shortcut
@@ -79,7 +84,7 @@ class Hotkey(QAbstractNativeEventFilter):
 def startup_file() -> Path:
     return (
         Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-        / "autostart/quick-note.desktop"
+        / "autostart/quick-notes.desktop"
     )
 
 
@@ -87,7 +92,7 @@ def starts_at_login() -> bool:
     if WINDOWS:
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN) as key:
-                return bool(winreg.QueryValueEx(key, "QuickNote")[0])
+                return bool(winreg.QueryValueEx(key, "QuickNotes")[0])
         except FileNotFoundError:
             return False
     return startup_file().is_file()
@@ -114,16 +119,18 @@ def set_startup(enabled: bool):
     if WINDOWS:
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN) as key:
             if enabled:
-                winreg.SetValueEx(key, "QuickNote", 0, winreg.REG_SZ, subprocess.list2cmdline(args))
+                winreg.SetValueEx(
+                    key, "QuickNotes", 0, winreg.REG_SZ, subprocess.list2cmdline(args)
+                )
             else:
-                winreg.DeleteValue(key, "QuickNote")
+                winreg.DeleteValue(key, "QuickNotes")
     elif enabled:
         path = startup_file()
         path.parent.mkdir(parents=True, exist_ok=True)
         command = " ".join(map(desktop_quote, args))
         atomic_write(
             path,
-            f"[Desktop Entry]\nType=Application\nName=Quick Note\nExec={command}\nTerminal=false\n",
+            f"[Desktop Entry]\nType=Application\nName=Quick Notes\nExec={command}\nTerminal=false\n",
         )
     else:
         startup_file().unlink(missing_ok=True)
@@ -137,3 +144,12 @@ def focus(window):
     window.activateWindow()
     if window.windowHandle():
         window.windowHandle().requestActivate()
+
+
+def reduced_motion() -> bool:
+    """Respect the system-wide switch that turns interface animations off."""
+    if not WINDOWS:
+        return False
+    enabled = wintypes.BOOL(True)
+    user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0)
+    return not enabled.value

@@ -1,28 +1,35 @@
 import json
-import os
 import re
+import subprocess
+import sys
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
-from PySide6.QtCore import Qt, QThreadPool, QTimer
+from PySide6.QtCore import QMimeData, QPoint, QRect, Qt, QThreadPool, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QScrollArea
 
-from install_linux import install
-from main import listen
-from quicknote.cloud import CloudError
-from quicknote.desktop import WINDOWS, key_codes
-from quicknote.settings import NotePicker, Settings
-from quicknote.storage import Options, load_options
-from quicknote.window import NoteWindow
+from install_linux import install, uninstall
+from quicknotes import i18n
+from quicknotes.app import Resident, listen, load, message, parse
+from quicknotes.cloud import CloudError, Offline
+from quicknotes.desktop import WINDOWS, key_codes
+from quicknotes.picker import NotePicker
+from quicknotes.settings import Settings
+from quicknotes.storage import Options, load_options
+from quicknotes.window import NoteWindow
+
+SHIFT = Qt.KeyboardModifier.ShiftModifier
+CTRL = Qt.KeyboardModifier.ControlModifier
 
 
-@pytest.fixture(scope="module")
-def app():
-    return QApplication.instance() or QApplication([])
+def settle(window):
+    for _attempt in range(300):
+        QTest.qWait(10)
+        if window.job is None and not window.waiting:
+            return
+    raise AssertionError("still saving")
 
 
 def wait_saved(window):
@@ -33,23 +40,44 @@ def wait_saved(window):
 
 
 @pytest.fixture
-def window(app, tmp_path):
-    window = NoteWindow(Options(str(tmp_path / "notes")), tmp_path)
+def window(app, tmp_path, monkeypatch):
+    window = NoteWindow(Options(str(tmp_path / "notes"), animate=False), tmp_path)
+    monkeypatch.setattr(window.hotkey, "bind", lambda key: None)
     window.reveal()
     app.processEvents()
     yield window
-    window.hotkey.unbind()
     window.timer.stop()
+    window.retry.stop()
     window.hide()
     window.deleteLater()
     app.processEvents()
+
+
+@pytest.fixture
+def remote(window, monkeypatch):
+    monkeypatch.setattr("quicknotes.cloud.credential", lambda c: "fake")
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: None)
+    window.config = replace(
+        window.config, remote=True, server="https://cloud.example.test", username="demo"
+    )
+    return window
+
+
+def note(window, name="Quick Notes.md"):
+    return (window.data / "notes" / name).read_text(encoding="utf-8")
+
+
+def write(window, text):
+    window.editor.setPlainText(text)
+    window.save()
+    wait_saved(window)
 
 
 def test_capture(window, app):
     assert window.editor.hasFocus()
     window.editor.setPlainText("Türkçe")
     window.editor.moveCursor(window.editor.textCursor().MoveOperation.End)
-    QTest.keyClick(window.editor, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    QTest.keyClick(window.editor, Qt.Key.Key_Return, SHIFT)
     QTest.keyClicks(window.editor, "ikinci")
     assert window.editor.toPlainText() == "Türkçe\nikinci"
     QTest.keyClick(window.editor, Qt.Key.Key_Escape)
@@ -62,9 +90,7 @@ def test_capture(window, app):
     assert not window.isVisible()
     assert not window.editor.toPlainText()
     assert not window.draft.exists()
-    notes = list((window.data / "notes").glob("*.md"))
-    assert len(notes) == 1
-    assert notes[0].read_text(encoding="utf-8") == "Türkçe\nikinci\n"
+    assert note(window) == "Türkçe\nikinci\n"
 
 
 def test_draft_recovery_and_disabled_drafts(window):
@@ -79,52 +105,98 @@ def test_draft_recovery_and_disabled_drafts(window):
     assert window.editor.toPlainText() == "taslak"
 
 
+def test_damaged_draft_and_state_do_not_stop_the_app(window):
+    window.draft.write_text('{"text": 4', encoding="utf-8")
+    window.state_file.write_text('{"spot": "x", "recent": 3}', encoding="utf-8")
+    restored = NoteWindow(replace(window.config, position="last"), window.data)
+    restored.reveal()
+    assert restored.editor.toPlainText() == "" and restored.recent() == ["Quick Notes.md"]
+    assert (window.data / "draft.damaged.json").exists()
+    restored.hide()
+    restored.deleteLater()
+
+
 def test_save_failure_keeps_editor(window, monkeypatch):
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: None)
     window.config = replace(window.config, folder=str(window.data / "offline" / "notes"))
-    window.editor.setPlainText("önemli")
-    window.save()
-    wait_saved(window)
+    write(window, "önemli")
     assert window.isVisible()
     assert window.editor.toPlainText() == "önemli"
     assert json.loads(window.draft.read_text(encoding="utf-8"))["text"] == "önemli"
 
 
-def test_settings(window, monkeypatch):
-    monkeypatch.setattr(window.hotkey, "bind", lambda key: None)
+def test_undo_returns_the_text(window):
+    write(window, "bir")
+    write(window, "iki")
+    window.reveal()
+    window.undo_save()
+    wait_saved(window)
+    assert note(window) == "bir\n"
+    assert window.editor.toPlainText() == "iki" and window.isVisible()
+    window.undo_save()
+    assert window.job is None and window.status.text() == "Nothing to undo"
+
+
+def test_settings(window):
     dialog = Settings(window, window.config, window.apply_options)
-    dialog.theme.setCurrentText("Gece")
+    dialog.theme.set_value("night")
     dialog.size_box.setValue(20)
-    dialog.enter.setCurrentIndex(1)
+    dialog.enter.set_value("ctrl")
+    dialog.accent.set_value("#123456")
+    dialog.position.setCurrentIndex(dialog.position.findData("cursor"))
     dialog.submit()
     saved = load_options(window.data / "settings.json")
     assert saved == window.config
-    assert saved.theme == "Gece" and saved.size == 20 and not saved.enter
+    assert saved.theme == "night" and saved.size == 20 and not saved.enter
+    assert saved.accent == "#123456" and saved.position == "cursor"
     window.restyle()
     window.reveal()
     QTest.keyClicks(window.editor, "not")
     QTest.keyClick(window.editor, Qt.Key.Key_Return)
     assert window.editor.toPlainText() == "not\n"
-    QTest.keyClick(window.editor, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(window.editor, Qt.Key.Key_Return, CTRL)
     wait_saved(window)
     assert not window.isVisible()
 
 
-def test_stamp_setting_reaches_the_note_but_not_the_draft(window, monkeypatch):
-    monkeypatch.setattr(window.hotkey, "bind", lambda key: None)
+def test_opening_and_applying_settings_changes_nothing(window):
     dialog = Settings(window, window.config, window.apply_options)
-    dialog.stamp.setCurrentIndex(2)
-    assert "Örnek" in dialog.stamp_hint.text()
+    # The system font is stored once the user applies. Everything else stays as it was.
+    assert replace(dialog.options(), family="") == window.config
+    dialog.reject()
+
+
+def test_restore_defaults_keeps_the_notes(window, monkeypatch):
+    window.config = replace(window.config, theme="plum", size=30, default_note="Ev.md")
+    choice = QMessageBox.StandardButton.RestoreDefaults
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: choice)
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.restore()
+    assert window.config.theme == "laurel" and window.config.size == 14
+    assert window.config.default_note == "Ev.md"
+    assert window.config.folder == str(window.data / "notes")
+
+
+def test_stamp_reaches_the_note_but_not_the_draft(window):
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.stamp.set_value("datetime")
+    assert "14:05" in dialog.sample.text()
     dialog.submit()
-    assert load_options(window.data / "settings.json").stamp == "Tarih ve saat"
-    window.target = "Başka.md"
+    window.set_target("Başka.md")
     window.editor.setPlainText("süt al")
     window.dismiss()
     assert json.loads(window.draft.read_text(encoding="utf-8"))["text"] == "süt al"
     window.save()
     wait_saved(window)
-    text = (window.data / "notes" / "Başka.md").read_text(encoding="utf-8")
+    text = note(window, "Başka.md")
     assert re.fullmatch(r"\d\d\.\d\d\.\d{4} \d\d:\d\d\nsüt al\n", text)
+
+
+def test_language_switches_without_a_restart(window):
+    i18n.set_language("tr")
+    window.retranslate()
+    assert window.submit.text() == "Kaydet"
+    assert window.editor.placeholderText() == "Aklında ne var?"
 
 
 def test_pick_once_or_persist(window):
@@ -136,7 +208,7 @@ def test_pick_once_or_persist(window):
     def choose(permanent=False):
         picker = QApplication.activeModalWidget()
         assert isinstance(picker, NotePicker)
-        picker.search.setText("kitap")
+        picker.search.setText("KİTAP")
         picker.default.setChecked(permanent)
         picker.choose.click()
 
@@ -149,13 +221,18 @@ def test_pick_once_or_persist(window):
     wait_saved(window)
     assert chosen.read_bytes() == b"eski\n\nyeni\n"
     assert window.target == window.config.default_note != chosen.name
+    assert window.recent() == ["Quick Notes.md", "Kitaplar.md"]
     window.reveal()
+    window.jump(2)
+    assert window.target == chosen.name
+    window.jump(3)
+    assert window.target == chosen.name
     QTimer.singleShot(0, lambda: choose(True))
     window.pick_note()
     assert load_options(window.data / "settings.json").default_note == chosen.name
 
 
-def test_picker_keyboard_and_empty_result(window):
+def test_picker_keyboard_and_new_note(window):
     folder = window.data / "notes"
     folder.mkdir()
     (folder / "Kitaplar.md").touch()
@@ -163,42 +240,118 @@ def test_picker_keyboard_and_empty_result(window):
     picker.show()
     QTest.keyClick(picker.search, Qt.Key.Key_Down)
     assert picker.selected() == "Kitaplar.md"
-    picker.search.setText("yok")
+    picker.search.setText("Alışveriş/Market")
+    assert picker.selected() == "Alışveriş/Market.md" and picker.choose.isEnabled()
+    picker.search.setText("kitaplar")
+    assert picker.selected() == "Kitaplar.md" and picker.fresh.isHidden()
+    picker.search.setText("yok/")
     assert not picker.choose.isEnabled() and picker.notes.currentRow() == -1
-    picker.search.setText("kitap")
-    assert picker.choose.isEnabled() and picker.selected() == "Kitaplar.md"
+    picker.search.clear()
+    assert picker.choose.isEnabled()
     picker.reject()
 
 
-def test_linux_installer(app, tmp_path):
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("- bir", "- bir\n- "),
+        ("  * bir", "  * bir\n  * "),
+        ("- [x] bir", "- [x] bir\n- [ ] "),
+        ("9. bir", "9. bir\n10. "),
+        ("- bir\n- ", "- bir\n"),
+        ("düz", "düz\n"),
+        ("-5 derece", "-5 derece\n"),
+    ],
+)
+def test_lists_continue_and_end(window, before, after):
+    window.editor.setPlainText(before)
+    window.editor.moveCursor(window.editor.textCursor().MoveOperation.End)
+    QTest.keyClick(window.editor, Qt.Key.Key_Return, SHIFT)
+    assert window.editor.toPlainText() == after
+
+
+def test_markdown_keys_and_single_undo(window):
+    editor = window.editor
+    editor.setPlainText("süt")
+    editor.selectAll()
+    QTest.keyClick(editor, Qt.Key.Key_B, CTRL)
+    assert editor.toPlainText() == "**süt**"
+    QTest.keyClick(editor, Qt.Key.Key_B, CTRL)
+    assert editor.toPlainText() == "süt"
+    for expected in ("- [ ] süt", "- [x] süt", "- [ ] süt"):
+        QTest.keyClick(editor, Qt.Key.Key_L, CTRL)
+        assert editor.toPlainText() == expected
+    editor.undo()
+    assert editor.toPlainText() == "- [x] süt"
+
+
+def test_paste_drops_formatting(window):
+    data = QMimeData()
+    data.setHtml("<b>a</b>")
+    data.setText("a\u00a0b\u200b")
+    window.editor.insertFromMimeData(data)
+    assert window.editor.toPlainText() == "a b"
+
+
+def test_zoom_is_remembered_and_limited(window):
+    for _step in range(40):
+        window.zoom(1)
+    assert window.editor.font().pointSize() == 40
+    assert load_options(window.data / "settings.json").size == 40
+    window.zoom(0)
+    assert window.config.size == 14
+
+
+def test_position_is_remembered_inside_the_screen(window):
+    window.config = replace(window.config, position="last")
+    area = window.screen().availableGeometry()
+    window.move(area.topLeft() + QPoint(20, 30))
+    window.put_away()
+    window.fit(area)
+    assert window.pos() == area.topLeft() + QPoint(20, 30)
+    # The saved place belongs to a monitor that is gone now.
+    window.state["spot"] = [9000, -4000]
+    window.fit(area)
+    assert area.contains(window.geometry())
+    for position in ("center", "top", "corner", "cursor"):
+        window.config = replace(window.config, position=position)
+        window.fit(QRect(-1920, 100, 800, 480))
+        assert QRect(-1920, 100, 800, 480).contains(window.geometry())
+
+
+def test_linux_installer(app, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     data = tmp_path / "xdg data"
     path = install(data, "/usr/bin/python3")
     content = path.read_text(encoding="utf-8")
     assert 'Exec="/usr/bin/python3" "' in content
     assert "X-KDE-Shortcuts=Ctrl+Alt+N" in content
-    assert (data / "quick-note/main.py").exists()
-    assert (data / "quick-note/quicknote/window.py").exists()
-    assert (data / "quick-note/quick-note.png").read_bytes().startswith(b"\x89PNG")
+    assert (data / "quick-notes/main.py").exists()
+    assert (data / "quick-notes/quicknotes/window.py").exists()
+    stale = data / "quick-notes/quicknotes/removed.py"
+    stale.touch()
     assert install(data, "/usr/bin/python3") == path
+    assert not stale.exists()
+    uninstall(data)
+    assert not [p for p in data.rglob("*") if p.is_file()]
 
 
 def test_remote_setup_picker_and_save(window, monkeypatch):
     saved = []
-    monkeypatch.setattr(window.hotkey, "bind", lambda _: None)
     monkeypatch.setattr(
-        "quicknote.components.credential", lambda c, p: saved.append((c.username, p))
+        "quicknotes.components.credential", lambda c, p: saved.append((c.username, p))
     )
-    monkeypatch.setattr("quicknote.cloud.credential", lambda c: "fake")
-    monkeypatch.setattr("quicknote.cloud.Nextcloud.notes", lambda _: {"Okul/Ders.md": 12})
+    monkeypatch.setattr("quicknotes.cloud.credential", lambda c: "fake")
+    monkeypatch.setattr("quicknotes.cloud.Nextcloud.notes", lambda _: {"Okul/Ders.md": 12})
     dialog = Settings(window, window.config, window.apply_options)
-    dialog.mode.setCurrentIndex(1)
+    dialog.mode.set_value("remote")
     dialog.server.setText("https://cloud.example.test")
     dialog.username.setText("demo")
     dialog.password.setText("fake")
     dialog.probe()
     assert QThreadPool.globalInstance().waitForDone(3000)
     QApplication.processEvents()
-    assert dialog.connection.text() == "Bağlandı · 1 not"
+    assert dialog.connection.text() == "Connected · 1 notes"
     assert saved == []
     dialog.default_note.setCurrentText("Okul/Ders.md")
     dialog.submit()
@@ -214,47 +367,66 @@ def test_remote_setup_picker_and_save(window, monkeypatch):
     QApplication.processEvents()
     assert picker.selected() == "Okul/Ders.md"
     picker.reject()
-    writes = []
-    monkeypatch.setattr(
-        "quicknote.cloud.Nextcloud.append", lambda _, name, text: writes.append((name, text))
-    )
-    window.editor.setPlainText("ödev")
-    window.save()
-    wait_saved(window)
-    assert writes == [("Okul/Ders.md", "ödev")]
-    assert not window.isVisible() and not window.draft.exists()
 
 
-def test_remote_failure_keeps_target_and_draft(window, monkeypatch):
+def test_remote_failure_keeps_target_and_draft(remote, monkeypatch):
     def conflict(*args):
-        raise CloudError("Not başka bir cihazda değişti.")
+        raise CloudError("The note changed.")
 
-    monkeypatch.setattr("quicknote.cloud.Nextcloud.append", conflict)
-    monkeypatch.setattr("quicknote.cloud.credential", lambda c: "fake")
-    monkeypatch.setattr(QMessageBox, "warning", lambda *args: None)
-    window.config = replace(
-        window.config, remote=True, server="https://cloud.example.test", username="demo"
+    monkeypatch.setattr("quicknotes.cloud.Nextcloud.append", conflict)
+    remote.set_target("Başka.md")
+    write(remote, "korunacak")
+    assert remote.isVisible() and remote.editor.toPlainText() == "korunacak"
+    assert json.loads(remote.draft.read_text(encoding="utf-8"))["target"] == "Başka.md"
+    assert not (remote.data / "notes").exists() and remote.pending() == 0
+
+
+def test_offline_entries_wait_and_are_sent_later(remote, monkeypatch):
+    sent, notices = [], []
+    remote.notice.connect(lambda title, text: notices.append(title))
+
+    def offline(*args, **kwargs):
+        raise Offline("x")
+
+    monkeypatch.setattr("quicknotes.cloud.Nextcloud.append", offline)
+    write(remote, "bir")
+    write(remote, "iki")
+    assert not remote.isVisible() and not remote.editor.toPlainText()
+    assert remote.pending() == 2 and remote.retry.isActive() and not remote.can_undo()
+    monkeypatch.setattr(
+        "quicknotes.cloud.Nextcloud.append",
+        lambda self, name, text, **kwargs: sent.append((name, text)),
     )
-    window.target = "Başka.md"
-    window.editor.setPlainText("korunacak")
-    window.save()
-    wait_saved(window)
-    assert window.isVisible() and window.editor.toPlainText() == "korunacak"
-    assert json.loads(window.draft.read_text(encoding="utf-8"))["target"] == "Başka.md"
-    assert not (window.data / "notes").exists()
+    remote.send_pending()
+    wait_saved(remote)
+    assert sent == [("Quick Notes.md", "bir"), ("Quick Notes.md", "iki")]
+    assert remote.pending() == 0 and not remote.retry.isActive()
+    assert notices == ["Waiting for a connection"] * 2 + ["Entries sent"]
+
+
+def test_stuck_entry_does_not_hold_back_new_ones(remote, monkeypatch):
+    remote.outbox.add(remote.config, "Kilitli.md", "eski")
+
+    def append(self, name, text, **kwargs):
+        if name == "Kilitli.md":
+            raise CloudError("locked", rejected=True)
+
+    monkeypatch.setattr("quicknotes.cloud.Nextcloud.append", append)
+    write(remote, "yeni")
+    assert not remote.isVisible() and remote.pending() == 1
+    remote.take_back()
+    assert remote.editor.toPlainText() == "eski" and remote.target == "Kilitli.md"
+    assert remote.pending() == 0
 
 
 def test_settings_small_screen_scroll(window):
     dialog = Settings(window, window.config, window.apply_options)
-    dialog.mode.setCurrentIndex(1)
-    dialog.resize(460, 400)
+    dialog.mode.set_value("remote")
     dialog.show()
+    dialog.fit(QRect(0, 0, 460, 400))
     QApplication.processEvents()
     page = dialog.pages.currentWidget()
     assert isinstance(page, QScrollArea) and page.verticalScrollBar().maximum() > 0
-    assert dialog.save.isVisible() and dialog.rect().contains(
-        dialog.save.mapTo(dialog, dialog.save.rect().center())
-    )
     dialog.reject()
 
 
@@ -266,26 +438,82 @@ def test_hotkey_codes():
             key_codes(key)
 
 
-def test_second_instance(app, tmp_path):
-    first = listen(tmp_path, False)
+def test_command_line():
+    assert message(parse([])) == {"do": "show"}
+    assert message(parse(["--background"])) is None
+    assert message(parse(["--settings"])) == {"do": "settings"}
+    assert message(parse(["--add", "süt", "--note", "Ev"])) == {
+        "do": "add",
+        "text": "süt",
+        "note": "Ev",
+    }
+
+
+CLIENT = """
+import json, sys
+from pathlib import Path
+from PySide6.QtCore import QCoreApplication
+from quicknotes.app import listen
+app = QCoreApplication([])
+assert listen(Path(sys.argv[1]), json.loads(sys.argv[2])) is None
+"""
+
+
+def launch(app, data, command):
+    root = Path(__file__).parents[1]
+    args = [sys.executable, "-c", CLIENT, str(data), json.dumps(command)]
+    with subprocess.Popen(args, cwd=root) as process:
+        while process.poll() is None:
+            QTest.qWait(10)
+        assert process.returncode == 0
+
+
+def test_second_launch_sends_its_command(app, window):
+    first = listen(window.data, None)
     assert first
     lock, server = first
-    assert listen(tmp_path, True) is None
-    assert listen(tmp_path, False) is None
-    app.processEvents()
-    assert server.hasPendingConnections() or server.waitForNewConnection(1000)[0]
+    resident = Resident(app, window, server)
+    window.hide()
+    assert listen(window.data, None) is None
+    launch(app, window.data, {"do": "add", "text": "satır\niki", "note": "Ev"})
+    settle(window)
+    assert note(window, "Ev.md") == "satır\niki\n"
+    assert not window.isVisible()
+    resident.execute({"do": "add", "text": "bir"})
+    resident.execute({"do": "add", "text": "iki"})
+    settle(window)
+    assert note(window) == "bir\n\niki\n"
+    for junk in ({}, {"do": "add"}, {"do": 3}, {"do": "add", "text": "x", "note": "../x"}):
+        resident.execute(junk)
+    launch(app, window.data, {"do": "show"})
+    QTest.qWait(150)
+    assert window.isVisible()
+    resident.fill_menu()
+    assert "Undo the last save" in [action.text() for action in resident.menu.actions()]
+    resident.tray.hide()
     server.close()
     lock.unlock()
 
 
+def test_damaged_settings_are_kept_aside(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text("{", encoding="utf-8")
+    config, damaged = load(path)
+    assert damaged and config.theme == "laurel"
+    assert (tmp_path / "settings.damaged.json").read_text(encoding="utf-8") == "{"
+
+
 @pytest.mark.skipif(not WINDOWS, reason="Windows native messages")
-def test_native_hotkey(app, window):
+def test_native_hotkey(app, tmp_path):
     import ctypes
 
-    window.dismiss()
+    window = NoteWindow(Options(str(tmp_path / "notes"), animate=False), tmp_path)
     window.hotkey.bind("Ctrl+Alt+Shift+F19")
     assert ctypes.windll.user32.PostThreadMessageW(
         ctypes.windll.kernel32.GetCurrentThreadId(), 0x0312, window.hotkey.identifier, 0
     )
     QTest.qWait(80)
     assert window.isVisible()
+    window.hotkey.unbind()
+    window.hide()
+    window.deleteLater()

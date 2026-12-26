@@ -1,0 +1,105 @@
+"""Every window must fit and stay legible on every supported display, language and text size.
+
+The areas are logical pixels, so 200 % scaling on a 1366x768 laptop is the 683x384 case.
+"""
+
+from dataclasses import replace
+
+import pytest
+from layout import problems
+from PySide6.QtCore import QRect, Qt
+
+from quicknotes import i18n
+from quicknotes.picker import NotePicker
+from quicknotes.settings import Settings
+from quicknotes.storage import Options
+from quicknotes.window import NoteWindow
+
+SCREENS = [
+    (320, 480),
+    (360, 640),
+    (480, 320),
+    (640, 360),
+    (683, 384),
+    (720, 1280),
+    (800, 480),
+    (1024, 600),
+    (1080, 1920),
+    (1280, 720),
+    (1366, 728),
+    (1920, 1040),
+    (2560, 1400),
+    (3440, 1400),
+    (3840, 2120),
+]
+LONG = "Kişisel/Ev ve bahçe/" + "Haftalık iş listesi " * 6 + ".md"
+
+
+def show(window, app, area):
+    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    window.show()
+    window.fit(area)
+    for _round in range(3):
+        app.processEvents()
+    assert area.contains(window.geometry())
+
+
+@pytest.fixture
+def notes(tmp_path):
+    for name in ("Fikirler", "Kitaplar", "Çok uzun bir not adı " * 6):
+        (tmp_path / f"{name.strip()}.md").touch()
+    return tmp_path
+
+
+@pytest.mark.parametrize("language", ["tr", "en"])
+@pytest.mark.parametrize("screen", SCREENS, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_everything_fits(app, notes, screen, language):
+    i18n.set_language(language)
+    area = QRect(100, 50, *screen)
+    found = []
+    base = Options(str(notes), default_note=LONG, position="corner")
+    for name, config in {
+        "usual": base,
+        "large": replace(base, size=40, lines=16, width=1200, enter=False, remote=True),
+        "small": replace(base, size=10, lines=2, width=360, theme="contrast"),
+    }.items():
+        window = NoteWindow(config, notes)
+        show(window, app, area)
+        for status in ("", i18n._("Draft not saved"), i18n._("Save or clear this text first")):
+            window.tell(status)
+            app.processEvents()
+            found += [f"{name} note {p}" for p in problems(window)]
+        assert window.editor.height() >= 24
+        window.hide()
+        window.deleteLater()
+
+    window = NoteWindow(Options(str(notes), default_note=LONG), notes)
+    picker = NotePicker(window, window.config, window.target)
+    show(picker, app, area)
+    found += [f"picker {p}" for p in problems(picker)]
+    assert picker.notes.height() >= 46
+    picker.search.setText("zzz/")
+    app.processEvents()
+    found += [f"empty picker {p}" for p in problems(picker)]
+    picker.reject()
+
+    dialog = Settings(window, window.config, window.apply_options)
+    dialog.stamp.set_value("datetime")
+    show(dialog, app, area)
+    for section in range(dialog.pages.count()):
+        dialog.show_section(section)
+        app.processEvents()
+        app.processEvents()
+        found += [f"settings {section} {p}" for p in problems(dialog)]
+        assert dialog.pages.height() >= 90
+    dialog.show_section(0)
+    dialog.mode.set_value("remote")
+    dialog.fail(i18n._("Enter your Nextcloud username."))
+    app.processEvents()
+    app.processEvents()
+    found += [f"settings remote {p}" for p in problems(dialog)]
+    dialog.reject()
+    for used in (dialog, picker, window):
+        used.deleteLater()
+    app.processEvents()
+    assert not found, "\n".join(dict.fromkeys(found))

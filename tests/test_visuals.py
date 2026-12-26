@@ -1,31 +1,14 @@
 """Regression tests for the rendered controls. No real notes or accounts are used."""
 
-import os
-
 import pytest
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QColor, QFontDatabase
+from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
 
-from quicknote.settings import NotePicker, Settings
-from quicknote.storage import Options
-from quicknote.window import NoteWindow
-
-
-@pytest.fixture(scope="module")
-def app():
-    app = QApplication.instance() or QApplication([])
-    assert isinstance(app, QApplication)
-    if not QFontDatabase.families() and os.name == "nt":
-        # The Windows offscreen plugin does not enumerate system fonts.
-        for filename in ("segoeui.ttf", "arial.ttf"):
-            QFontDatabase.addApplicationFont(os.path.join(os.environ["WINDIR"], "Fonts", filename))
-    app.setStyle("Fusion")
-    return app
+from quicknotes.picker import NotePicker
+from quicknotes.settings import Settings
+from quicknotes.storage import Options
+from quicknotes.window import NoteWindow
 
 
 @pytest.fixture
@@ -94,12 +77,12 @@ def test_list_thumb_has_an_inset_and_a_large_drag_target(picker):
     assert row[-2:] == [paper] * 2
 
 
-@pytest.mark.parametrize("theme", ["Defne", "Gece"])
+@pytest.mark.parametrize("theme", ["laurel", "night"])
 @pytest.mark.parametrize("name", ["default_note", "family", "position"])
 def test_popup_surfaces_follow_panel_instead_of_os(app, editor, name, theme):
     dialog = Settings(editor, editor.config, editor.apply_options)
-    dialog.theme.setCurrentText(theme)
-    dialog.tabs.setCurrentIndex(0 if name == "default_note" else 1)
+    dialog.theme.set_value(theme)
+    dialog.show_section({"default_note": 0, "family": 2, "position": 3}[name])
     dialog.show()
     app.processEvents()
     box = getattr(dialog, name)
@@ -127,9 +110,9 @@ def test_popup_surfaces_follow_panel_instead_of_os(app, editor, name, theme):
 
 
 def test_popup_tracks_active_choice_and_escape_cancels(app, editor):
-    config = Options(editor.config.folder, position="Sağ altta")
+    config = Options(editor.config.folder, position="corner")
     dialog = Settings(editor, config, editor.apply_options)
-    dialog.tabs.setCurrentIndex(1)
+    dialog.show_section(3)
     dialog.show()
     box = dialog.position
     box.showPopup()
@@ -140,13 +123,13 @@ def test_popup_tracks_active_choice_and_escape_cancels(app, editor):
     QTest.keyClick(view, Qt.Key.Key_Escape)
     app.processEvents()
     assert dialog.isVisible() and not view.window().isVisible()
-    assert box.currentText() == "Sağ altta"
+    assert box.currentData() == "corner"
     box.showPopup()
     app.processEvents()
     QTest.keyClick(view, Qt.Key.Key_Home)
     QTest.keyClick(view, Qt.Key.Key_Return)
     app.processEvents()
-    assert box.currentText() == "Ortada"
+    assert box.currentData() == "center"
     assert dialog.isVisible()
     dialog.reject()
     dialog.deleteLater()
@@ -162,7 +145,7 @@ def test_unicode_folder_and_empty_state(editor, app):
     picker.search.setText("iş")
     assert picker.selected() == "İş/Haftalık plan.md"
     assert picker.content.currentWidget() == picker.notes
-    picker.search.setText("sonuçsuz")
+    picker.search.setText("sonuç/")
     assert picker.content.currentWidget() == picker.blank
     assert not picker.choose.isEnabled() and not picker.default.isEnabled()
     picker.search.clear()
@@ -172,7 +155,7 @@ def test_unicode_folder_and_empty_state(editor, app):
 
 
 def test_reader_error_can_retry_without_closing(picker, monkeypatch, app):
-    from quicknote.components import FetchNotes
+    from quicknotes.components import FetchNotes
 
     def succeed(self):
         self.finished.emit(["İş/Program.md"], "")
@@ -184,30 +167,30 @@ def test_reader_error_can_retry_without_closing(picker, monkeypatch, app):
     app.processEvents()
     assert picker.search.isEnabled() and picker.choose.isEnabled()
     assert not picker.retry.isVisible()
-    assert picker.notes.count() == 2
+    assert picker.notes.count() == 3  # The hidden third row creates a new note.
 
 
 def test_theme_keyboard_and_live_preview(editor, app):
     dialog = Settings(editor, editor.config, editor.apply_options)
-    dialog.tabs.setCurrentIndex(1)
+    dialog.show_section(2)
     dialog.show()
     app.processEvents()
     first = dialog.theme.group.checkedButton()
-    assert first and first.text() == "Defne"
+    assert first and first.text() == "Laurel"
     first.setFocus()
     QTest.keyClick(first, Qt.Key.Key_Right)
-    assert dialog.theme.currentText() == "Gece"
-    assert dialog.last_colors.dark
-    dialog.accent.setCurrentText("Mercan")
-    assert dialog.accent_name.text() == "Mercan"
-    dialog.theme.setCurrentText("Yüksek kontrast")
+    assert dialog.theme.value() == "paper"
+    assert dialog.last_colors.paper == "#fff8eb"
+    dialog.accent.set_value("coral")
+    assert "Coral" in dialog.accent_title.text()
+    dialog.theme.set_value("contrast")
     assert not dialog.accent.isEnabled()
-    dialog.theme.setCurrentText("Kâğıt")
+    dialog.theme.set_value("rose")
     assert dialog.accent.isEnabled()
-    assert dialog.options().accent == "Mercan"
+    assert dialog.options().accent == "coral"
     dialog.reject()
     dialog.deleteLater()
-    assert editor.config.theme == "Defne"
+    assert editor.config.theme == "laurel"
 
 
 def test_placeholder_and_text_change_font_together(editor, app):

@@ -1,0 +1,336 @@
+"""English source strings and their Turkish translations.
+
+Every string shown to the user goes through `_`. `N_` marks a string that is stored now and
+translated later. tests/test_i18n.py fails when a marked string has no translation.
+"""
+
+from PySide6.QtCore import QLocale
+
+LANGUAGES = ("en", "tr")
+
+TURKISH = {
+    # Note window
+    "Quick Notes": "Hızlı Notlar",
+    "Quick note": "Hızlı not",
+    "Note text": "Not metni",
+    "What's on your mind?": "Aklında ne var?",
+    "Save": "Kaydet",
+    "Save and hide ({key})": "Kaydet ve gizle ({key})",
+    "Settings (Ctrl+,)": "Ayarlar (Ctrl+,)",
+    "Hide (Esc)": "Gizle (Esc)",
+    "Shift+Enter  ·  New line": "Shift+Enter  ·  Yeni satır",
+    "Enter  ·  New line": "Enter  ·  Yeni satır",
+    "{key} saves. Shift+Enter starts a new line. Esc hides the window.": (
+        "{key} kaydeder. Shift+Enter yeni satıra geçer. Esc pencereyi gizler."
+    ),
+    "Choose a note (Ctrl+K)": "Not seç (Ctrl+K)",
+    "Choose a note, current target: {name}": "Not seç, şu an yazılan not: {name}",
+    "Draft": "Taslak",
+    "Draft not saved": "Taslak saklanamadı",
+    "Saving…": "Kaydediliyor…",
+    "Saved": "Kaydedildi",
+    "Undoing…": "Geri alınıyor…",
+    "Save undone": "Kayıt geri alındı",
+    "Nothing to undo": "Geri alınacak kayıt yok",
+    "Write something first": "Önce bir şeyler yaz",
+    "Save or clear this text first": "Önce bu metni kaydet ya da sil",
+    "Settings could not be saved": "Ayarlar kaydedilemedi",
+    "Your draft is not saved on this device. Quit anyway?": (
+        "Taslağın bu cihazda saklanmadı. Yine de çıkılsın mı?"
+    ),
+    "The note was not saved": "Not kaydedilemedi",
+    "Your text is still here.": "Yazdıkların burada duruyor.",
+    "The note was saved": "Not kaydedildi",
+    "The draft could not be deleted. It may appear again next time.": (
+        "Taslak silinemedi. Bir sonraki açılışta yeniden karşına çıkabilir."
+    ),
+    "The save was not undone": "Kayıt geri alınamadı",
+    "The default note was not changed": "Varsayılan not değiştirilemedi",
+    "The notes could not be opened": "Notlar açılamadı",
+    "Check the note on the server, then try again.": ("Sunucudaki notu kontrol edip yeniden dene."),
+    # Waiting entries
+    "Waiting for a connection": "Bağlantı bekleniyor",
+    "“{name}” gets this entry when Nextcloud is reachable.": (
+        "Nextcloud'a ulaşılınca bu kayıt “{name}” notuna eklenecek."
+    ),
+    "Entries sent": "Bekleyen kayıtlar gönderildi",
+    "{count} entries reached Nextcloud.": "Nextcloud'a {count} kayıt gönderildi.",
+    "Entries are still waiting": "Kayıtlar hâlâ bekliyor",
+    "Edit the first one": "İlkini düzenle",
+    "Send waiting entries ({count})": "Bekleyen kayıtları gönder ({count})",
+    # Tray and startup
+    "Open notes": "Notları aç",
+    "Undo the last save": "Son kaydı geri al",
+    "Settings…": "Ayarlar…",
+    "Quit": "Çık",
+    "Quick Notes could not start": "Quick Notes açılamadı",
+    "The running Quick Notes did not answer. Try again.": (
+        "Açık olan Quick Notes yanıt vermedi. Yeniden dene."
+    ),
+    "The settings file was damaged, so the defaults are in use. A copy was kept.": (
+        "Ayar dosyası bozulmuş. Şimdilik varsayılan ayarlar geçerli, bozuk dosyanın bir kopyası "
+        "saklandı."
+    ),
+    "The shortcut is not available": "Kısayol kullanılamıyor",
+    "{shortcut} is taken. Pick another shortcut in Settings.": (
+        "{shortcut} başka bir uygulamada kullanılıyor. Ayarlardan başka bir kısayol seç."
+    ),
+    "Use Ctrl, Alt or Win with a letter, a digit or Space. F keys also work, except F12.": (
+        "Ctrl, Alt veya Win ile birlikte bir harf, rakam ya da boşluk tuşu seç. F12 dışındaki F "
+        "tuşları tek başına da olur."
+    ),
+    "Pick a shortcut that includes Ctrl, Alt or Win.": (
+        "İçinde Ctrl, Alt veya Win olan bir kısayol seç."
+    ),
+    # Note picker
+    "Choose a note": "Not seç",
+    "Search, or type a new name": "Ara ya da yeni bir ad yaz",
+    "Search notes": "Not ara",
+    "Notes": "Notlar",
+    "New note: {name}": "Yeni not: {name}",
+    "Default": "Varsayılan",
+    "Make this the default note": "Bunu varsayılan not yap",
+    "{count} notes": "{count} not",
+    "Choose": "Seç",
+    "Cancel": "Vazgeç",
+    "Try again": "Yeniden dene",
+    "Loading notes…": "Notlar yükleniyor…",
+    "Notes could not be loaded": "Notlar yüklenemedi",
+    "The notes could not be loaded. Check your connection.": (
+        "Notlar yüklenemedi. Bağlantını kontrol et."
+    ),
+    "No matching notes": "Eşleşen not yok",
+    "This text cannot be a note name either.": "Bu metin not adı olarak da kullanılamaz.",
+    "Close (Esc)": "Kapat (Esc)",
+    # Settings
+    "Settings": "Ayarlar",
+    "Apply": "Uygula",
+    "Entries": "Kayıtlar",
+    "Appearance": "Görünüm",
+    "Window": "Pencere",
+    "Accessibility": "Erişilebilirlik",
+    "Shortcuts": "Kısayollar",
+    "General": "Genel",
+    "Where notes are kept": "Notların yeri",
+    "Folder": "Klasör",
+    "Notes folder": "Not klasörü",
+    "Browse…": "Göz at…",
+    "To sync your notes, pick a folder from Nextcloud or another cloud app.": (
+        "Eşitlemek için Nextcloud'un veya başka bir bulut uygulamasının klasörünü seç."
+    ),
+    "Enter the full path of the notes folder.": "Not klasörünün tam yolunu gir.",
+    "Server": "Sunucu",
+    "Username": "Kullanıcı adı",
+    "App password": "Uygulama parolası",
+    "Use the saved password": "Kayıtlı parolayı kullan",
+    "Create an app password in Nextcloud under Personal settings → Security. "
+    "It is kept in this device's password vault.": (
+        "Uygulama parolasını Nextcloud'da Kişisel ayarlar → Güvenlik bölümünden oluştur. Parola "
+        "bu cihazın parola kasasında saklanır."
+    ),
+    "Test the connection": "Bağlantıyı dene",
+    "Connecting…": "Bağlanıyor…",
+    "Connected · {count} notes": "Bağlandı · {count} not",
+    "Default note": "Varsayılan not",
+    "Pick a note or type a new name. Add {date} to the name to start a new note every day.": (
+        "Bir not seç ya da yeni bir ad yaz. Ada {tarih} eklersen her gün yeni bir not açılır."
+    ),
+    "Example": "Örnek",
+    "Buy milk": "Süt al",
+    "Call Grandma": "Babaannemi ara",
+    "Save entries as": "Kayıt biçimi",
+    "Plain": "Düz metin",
+    "Bullet": "Madde",
+    "Checkbox": "Onay kutusu",
+    "Add the time": "Zaman ekle",
+    "Off": "Kapalı",
+    "Time": "Saat",
+    "Date and time": "Tarih ve saat",
+    "Time goes on": "Zamanın yeri",
+    "Own line": "Ayrı satır",
+    "Same line": "Aynı satır",
+    "Date format": "Tarih biçimi",
+    "Use a 12-hour clock": "12 saatlik düzeni kullan",
+    "Add entries to the": "Eklenecek yer",
+    "End": "Notun sonu",
+    "Beginning": "Notun başı",
+    "Between entries": "Kayıtların arası",
+    "Blank line": "Boş satır",
+    "None": "Bitişik",
+    "Divider": "Ayraç",
+    "Theme": "Tema",
+    "Laurel": "Defne",
+    "Paper": "Kâğıt",
+    "Lavender": "Lavanta",
+    "Sky": "Gökyüzü",
+    "Rose": "Gül",
+    "Night": "Gece",
+    "Forest": "Orman",
+    "Plum": "Mürdüm",
+    "Black": "Siyah",
+    "High contrast, dark": "Yüksek kontrast, koyu",
+    "High contrast, light": "Yüksek kontrast, açık",
+    "Match the system": "Sisteme uy",
+    "Accent color": "Vurgu rengi",
+    "From the theme": "Temadan",
+    "Green": "Yeşil",
+    "Blue": "Mavi",
+    "Purple": "Mor",
+    "Coral": "Mercan",
+    "Amber": "Kehribar",
+    "Pink": "Pembe",
+    "Custom": "Özel",
+    "Font": "Yazı tipi",
+    "Text size": "Yazı boyutu",
+    "Rounded corners": "Köşe yuvarlaklığı",
+    "Opacity": "Opaklık",
+    "Size and place": "Boyut ve konum",
+    "Width": "Genişlik",
+    "Height": "Yükseklik",
+    " lines": " satır",
+    "Position": "Konum",
+    "Center": "Ortada",
+    "Top": "Üstte",
+    "Bottom right": "Sağ altta",
+    "Near the pointer": "İmlecin yanında",
+    "Where I left it": "Bıraktığım yerde",
+    "On Wayland, the desktop decides where the window opens.": (
+        "Wayland'da pencerenin açılacağı yeri masaüstü belirler."
+    ),
+    "Behavior": "Davranış",
+    "Keep the note window on top": "Not penceresini üstte tut",
+    "Hide when I click elsewhere": "Başka yere tıklayınca gizle",
+    "Hiding never deletes your text. It is there when you come back.": (
+        "Gizlemek yazdıklarını silmez. Döndüğünde bıraktığın gibi bulursun."
+    ),
+    "Seeing": "Görme",
+    "Interface size": "Arayüz boyutu",
+    "Enlarges every button and label. The app restarts to change the size.": (
+        "Bütün düğme ve yazıları ölçekler. Boyut değişince uygulama yeniden başlar."
+    ),
+    "Appearance has two high-contrast themes. "
+    "“Match the system” switches to them when your system asks for more contrast.": (
+        "Görünüm bölümünde iki yüksek kontrast teması var. “Sisteme uy” seçiliyken, sistemin "
+        "yüksek kontrast kullanıyorsa uygulama da bu temalara geçer."
+    ),
+    "Motion and guidance": "Hareket ve ipuçları",
+    "Animate the note window": "Not penceresini animasyonla aç",
+    "Show key reminders in the note window": "Not penceresinde tuş ipuçlarını göster",
+    "Save and hide": "Kaydet ve gizle",
+    "Open Quick Notes": "Quick Notes'u aç",
+    "Click the box, then press the keys you want.": (
+        "Kutuya tıkla, sonra istediğin tuşlara birlikte bas."
+    ),
+    "Assign a key to Quick Notes in your desktop's shortcut settings.": (
+        "Masaüstünün kısayol ayarlarından Quick Notes'a bir tuş ata."
+    ),
+    "In the note window": "Not penceresinde",
+    "New line": "Yeni satır",
+    "Hide": "Gizle",
+    "Switch to a recent note": "Son notlara geç",
+    "Bold, italic": "Kalın, italik",
+    "Language and startup": "Dil ve açılış",
+    "Language": "Dil",
+    "System": "Sistem dili",
+    "Start in the background when I sign in": "Oturum açınca arka planda başlat",
+    "Show a notification after saving": "Kaydedince bildirim göster",
+    "Privacy": "Gizlilik",
+    "Keep drafts on this device": "Taslakları bu cihazda sakla",
+    "Drafts let unsaved text survive a restart. "
+    "When this is off, text is kept only while the app is open.": (
+        "Kaydetmediğin metin, uygulama yeniden başlasa da kaybolmaz. Bu ayar kapalıyken metin "
+        "yalnızca uygulama açık kaldıkça korunur."
+    ),
+    "About": "Hakkında",
+    "Restore defaults": "Varsayılanlara dön",
+    "Every setting except your notes folder and account returns to its default.": (
+        "Not klasörün ve hesabın dışındaki bütün ayarlar varsayılana döner."
+    ),
+    # Saving and Nextcloud
+    "Enter a valid note name.": "Geçerli bir not adı gir.",
+    "The note must end in .md, .txt, .markdown or .note.": (
+        "Not uzantısı .md, .txt, .markdown veya .note olmalı."
+    ),
+    "Another app changed this note. Try saving again.": (
+        "Bu not başka bir uygulamada değişti. Yeniden kaydetmeyi dene."
+    ),
+    "Notes can only be saved inside the notes folder.": (
+        "Notlar yalnızca not klasörünün içine kaydedilebilir."
+    ),
+    "An empty note cannot be saved.": "Boş not kaydedilemez.",
+    "This note is read-only.": "Bu not salt okunur.",
+    "This note is not UTF-8 text.": "Bu not UTF-8 biçiminde bir metin değil.",
+    "The note has changed since. Nothing was undone.": (
+        "Not bu arada değişmiş. Hiçbir şey geri alınmadı."
+    ),
+    "Enter the full Nextcloud address, starting with https://.": (
+        "Nextcloud adresini https:// ile başlayacak biçimde tam olarak gir."
+    ),
+    "The password vault could not be opened. Check it, then enter your app password again.": (
+        "Parola kasası açılamadı. Kasayı kontrol edip uygulama parolanı yeniden gir."
+    ),
+    "The username or app password is wrong.": "Kullanıcı adı veya uygulama parolası yanlış.",
+    "You do not have permission to change this note.": "Bu notu değiştirme iznin yok.",
+    "Check the server address and that the Nextcloud Notes app is enabled.": (
+        "Sunucu adresini ve Nextcloud Notes uygulamasının açık olduğunu kontrol et."
+    ),
+    "The note changed on another device. Try saving again.": (
+        "Not başka bir cihazda değişti. Yeniden kaydetmeyi dene."
+    ),
+    "The note is locked. Try again in a moment.": "Not kilitli. Biraz sonra yeniden dene.",
+    "The server is limiting requests. Try again in a moment.": (
+        "Sunucu istekleri sınırlıyor. Biraz sonra yeniden dene."
+    ),
+    "Your Nextcloud storage is full.": "Nextcloud depolama alanın dolu.",
+    "Enter your Nextcloud username.": "Nextcloud kullanıcı adını gir.",
+    "Nextcloud refused the request (HTTP {status}).": (
+        "Nextcloud isteği geri çevirdi (HTTP {status})."
+    ),
+    "The server's reply is over the 16 MB limit.": "Sunucunun yanıtı 16 MB sınırını aşıyor.",
+    "The server's TLS certificate could not be verified.": (
+        "Sunucunun TLS sertifikası doğrulanamadı."
+    ),
+    "The save could not be confirmed. Check the note before trying again.": (
+        "Kaydın ulaşıp ulaşmadığı doğrulanamadı. Yeniden denemeden önce nota bak."
+    ),
+    "Nextcloud could not be reached. Check the address and your connection.": (
+        "Nextcloud'a ulaşılamadı. Adresi ve bağlantını kontrol et."
+    ),
+    "This address did not return a Nextcloud Notes list.": (
+        "Bu adresten Nextcloud Notes listesi gelmedi."
+    ),
+    "The server's note list could not be read.": "Sunucudaki not listesi okunamadı.",
+    "The note's current text could not be read.": "Notun güncel metni okunamadı.",
+    "This note cannot be edited right now.": "Bu not şu anda düzenlenemiyor.",
+    "Safe updates need Nextcloud Notes API 1.2 or newer.": (
+        "Güvenli güncelleme için Nextcloud Notes API 1.2 veya daha yenisi gerekiyor."
+    ),
+    "The note was moved or renamed. Refresh the note list.": (
+        "Not taşınmış ya da adı değişmiş. Not listesini yenile."
+    ),
+    "Two notes share this name in the same folder. Rename one of them.": (
+        "Aynı klasörde bu adda iki not var. Birinin adını değiştir."
+    ),
+}
+
+_language = "en"
+
+
+def current() -> str:
+    return _language
+
+
+def set_language(choice: str) -> None:
+    global _language
+    if choice not in LANGUAGES:
+        turkish = QLocale.system().language() == QLocale.Language.Turkish
+        choice = "tr" if turkish else "en"
+    _language = choice
+
+
+def _(text: str) -> str:
+    return TURKISH.get(text, text) if _language == "tr" else text
+
+
+def N_(text: str) -> str:
+    return text
