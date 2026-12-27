@@ -23,9 +23,8 @@ from ..swatches import FontPreview, Swatches
 from .page import Page, combo, number
 
 
-class EntriesPage(Page):
-    title = N_("Entries")
-    glyph = "pen"
+class FormatPage(Page):
+    """The format of entries, for all notes or for a single one."""
 
     def build(self):
         config = self.config
@@ -74,6 +73,17 @@ class EntriesPage(Page):
         self.show_row(self.stamp_place, config.stamp != "off")
         self.show_row(self.clock, config.stamp != "off")
         self.show_row(self.date_format, config.stamp == "datetime")
+
+
+class EntriesPage(FormatPage):
+    title = N_("Entries")
+    glyph = "pen"
+
+    def build(self):
+        super().build()
+        self.bare(
+            hint(_("For a single note, press Ctrl+K in the note window and open “Note settings”."))
+        )
 
 
 class AppearancePage(Page):

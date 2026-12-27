@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Create a note right away with Ctrl+N or the New note button.
+- A single note can have its own format, such as a time in one note and none in another.
+
 ## 1.0.0
 
 The first release. Press a shortcut, type, press Enter, and the text is in your note.

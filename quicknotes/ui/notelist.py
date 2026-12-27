@@ -86,6 +86,8 @@ class NoteRow(QStyledItemDelegate):
             badges.insert(0, f"Alt+{shown(char, current())}")
         elif slot:
             badges.insert(0, f"Ctrl+{slot}")
+        if name in self.picker.formats:
+            badges.insert(0, _("Own format"))
         for badge in badges:
             width = metrics.horizontalAdvance(badge)
             if right - left - width < 150:

@@ -2,12 +2,13 @@
 
 import json
 from dataclasses import asdict, dataclass, field, fields, replace
+from datetime import datetime
 from pathlib import Path
 
 from .files import atomic_write
 from .i18n import N_, _
 from .keys import valid_keys
-from .names import note_name
+from .names import expand_name, note_name
 
 # Settings store language-neutral identifiers. The labels are translated when shown.
 CHOICES: dict[str, dict[str, str]] = {
@@ -31,6 +32,8 @@ CHOICES: dict[str, dict[str, str]] = {
     "insert": {"end": N_("End"), "start": N_("Beginning")},
 }
 DATE_PATTERNS = {"dmy": "%d.%m.%Y", "ymd": "%Y-%m-%d", "mdy": "%m/%d/%Y"}
+# How an entry looks and where it goes. A single note can have its own values for these.
+FORMAT = ("entry", "gap", "insert", "stamp", "stamp_place", "date_format", "clock12")
 RANGES = {
     "size": (10, 40),
     "width": (360, 1200),
@@ -77,6 +80,7 @@ class Options:
     username: str = ""
     note_keys: dict[str, str] = field(default_factory=dict)
     note_keys_everywhere: bool = True
+    note_formats: dict[str, dict] = field(default_factory=dict)
 
 
 def default_folder() -> Path:
@@ -93,6 +97,42 @@ def default_options() -> Options:
     return Options(str(default_folder()), default_note=_("Quick Notes") + ".md")
 
 
+def format_key(config: Options, name: str, now: datetime) -> str:
+    """The name that holds a note's own format. Today's daily note belongs to its pattern."""
+    if name in config.note_formats:
+        return name
+    patterns = (key for key in config.note_formats if expand_name(key, now) == name)
+    return next(patterns, name)
+
+
+def for_note(config: Options, name: str, now: datetime) -> Options:
+    """The settings with the note's own format in place of the general one."""
+    return replace(config, **config.note_formats.get(format_key(config, name, now), {}))
+
+
+def usable(name: str, value: object, default: object) -> bool:
+    if type(value) is not type(default):
+        return False
+    if name in CHOICES and value not in CHOICES[name]:
+        return False
+    return name not in RANGES or RANGES[name][0] <= value <= RANGES[name][1]  # ty: ignore
+
+
+def valid_formats(values: dict, defaults: Options, *, remote: bool) -> dict[str, dict]:
+    """Drop entries that a damaged or edited settings file may contain."""
+    found = {}
+    for name, own in values.items():
+        if not isinstance(own, dict):
+            continue
+        own = {k: own[k] for k in FORMAT if k in own and usable(k, own[k], getattr(defaults, k))}
+        try:
+            if own:
+                found[note_name(name, remote=remote)] = own
+        except ValueError:
+            continue
+    return found
+
+
 def load_options(path: Path) -> Options:
     """Keep every valid preference. One bad value must not cost the user the others."""
     defaults = default_options()
@@ -104,15 +144,14 @@ def load_options(path: Path) -> Options:
     valid = {}
     for option in fields(defaults):
         name, value = option.name, values.get(option.name)
-        if type(value) is not type(getattr(defaults, name)):
-            continue
-        if name in CHOICES and value not in CHOICES[name]:
-            continue
-        if name in RANGES and not RANGES[name][0] <= value <= RANGES[name][1]:
-            continue
-        valid[name] = value
+        if usable(name, value, getattr(defaults, name)):
+            valid[name] = value
     config = Options(**(asdict(defaults) | valid))
-    config = replace(config, note_keys=valid_keys(config.note_keys, remote=config.remote))
+    config = replace(
+        config,
+        note_keys=valid_keys(config.note_keys, remote=config.remote),
+        note_formats=valid_formats(config.note_formats, defaults, remote=config.remote),
+    )
     if not Path(config.folder).is_absolute():
         config = replace(config, folder=defaults.folder)
     try:

@@ -119,6 +119,7 @@ class NoteWindow(QWidget):
             ("Ctrl+,", self.settings),
             ("Ctrl+O", self.open_folder),
             ("Ctrl+K", self.pick_note),
+            ("Ctrl+N", lambda: self.pick_note(new=True)),
             ("Ctrl+S", self.save),
             ("Ctrl+P", self.peek),
             ("Ctrl+Q", self.quit),
@@ -615,12 +616,18 @@ class NoteWindow(QWidget):
             self.set_target(names[slot - 1])
             announce(self.folder, self.folder.accessibleName())
 
-    def pick_note(self):
+    def give_format(self, formats: dict[str, dict]):
+        self.store(replace(self.config, note_formats=formats))
+
+    def pick_note(self, _checked: bool = False, *, new: bool = False):
         if self.saver.locked:
             return
         dialog = NotePicker(self, self.config, self.target, self.state.recent(self.config)[1:])
         dialog.keys_changed.connect(self.give_key)
-        if dialog.exec() and dialog.notes.currentItem():
+        dialog.formats_changed.connect(self.give_format)
+        if new:
+            dialog.start_with_new()
+        if dialog.exec():
             target = dialog.selected()
             if dialog.default.isChecked():
                 self.make_default(target)

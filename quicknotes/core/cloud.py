@@ -236,12 +236,23 @@ class Nextcloud:
             )
         return note_id
 
+    def add_note(self, name: str) -> str:
+        """Add an empty note and return its name, which the server may have adjusted."""
+        if self.find(name) is not None:
+            raise CloudError(_("A note with this name already exists."), rejected=True)
+        result = self.post(name, "")
+        return self.name(result) if isinstance(result.get("title"), str) else name
+
     def create(self, name: str, content: str) -> int:
+        return self.post(name, content)["id"]
+
+    def post(self, name: str, content: str) -> dict:
         category, _sep, title = name.removesuffix(".md").rpartition("/")
         result = self.request(
             "POST", "", {"category": category, "title": title, "content": content}
         )
-        return self.confirm(result, content, None)
+        self.confirm(result, content, None)
+        return result
 
     def upload(self, note_id: int, picture: Path) -> str:
         """Store a picture with the note and return the address for its link."""

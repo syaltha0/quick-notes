@@ -98,6 +98,21 @@ TURKISH = {
     "Search notes": "Not ara",
     "Notes": "Notlar",
     "New note: {name}": "Yeni not: {name}",
+    "New note": "Yeni not",
+    "Create": "Oluştur",
+    "Creating the note…": "Not oluşturuluyor…",
+    "Name": "Ad",
+    "For a folder, type Work/Meetings. Add {date} to the name to start a new note every day.": (
+        "Klasör için İş/Toplantılar biçiminde yaz. Ada {tarih} eklersen her gün yeni bir not "
+        "açılır."
+    ),
+    "A note with this name already exists.": "Bu adda bir not zaten var.",
+    "Note settings": "Not ayarları",
+    "Own format": "Özel biçim",
+    "Use a different format for this note": "Bu notta farklı bir biçim kullan",
+    "When this is off, the note follows Settings → Entries.": (
+        "Kapalıyken Ayarlar → Kayıtlar bölümündeki biçim geçerli olur."
+    ),
     "Default": "Varsayılan",
     "Make this the default note": "Bunu varsayılan not yap",
     "{count} notes": "{count} not",
@@ -143,6 +158,9 @@ TURKISH = {
     "Default note": "Varsayılan not",
     "Pick a note or type a new name. Add {date} to the name to start a new note every day.": (
         "Bir not seç ya da yeni bir ad yaz. Ada {tarih} eklersen her gün yeni bir not açılır."
+    ),
+    "For a single note, press Ctrl+K in the note window and open “Note settings”.": (
+        "Tek bir not için not penceresinde Ctrl+K'ye basıp “Not ayarları”nı aç."
     ),
     "Example": "Örnek",
     "Format": "Biçim",

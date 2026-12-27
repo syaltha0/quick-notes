@@ -13,7 +13,7 @@ from ..core.i18n import _
 from ..core.log import log, reason
 from ..core.names import expand_name, note_name
 from ..core.notes import read_note
-from ..core.options import Options
+from ..core.options import Options, for_note
 from .controls import announce, button, hint
 from .fonts import chosen
 from .jobs import Question
@@ -55,9 +55,10 @@ def excerpt(text: str, *, start: bool) -> str:
 
 class Peek(Panel):
     def __init__(self, parent, config: Options, target: str):
-        name = expand_name(target, datetime.now())
+        now = datetime.now()
+        name = expand_name(target, now)
         super().__init__(parent, name.removesuffix(".md").rpartition("/")[2], "eye", 620, 520)
-        self.config = config
+        self.config = for_note(config, target, now)
         self.url: QUrl | None = None
         self.view = QPlainTextEdit()
         self.view.setObjectName("peek")

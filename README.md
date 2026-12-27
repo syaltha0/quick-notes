@@ -14,9 +14,9 @@
 
 Press your shortcut, type, press **Enter**. Your text is added to a Markdown note in the folder you choose, or straight to Nextcloud Notes.
 
-- Pick or create a note with **Ctrl+K**, undo the last save with **Ctrl+Shift+Z**
+- Pick a note with **Ctrl+K**, create one with **Ctrl+N**, undo the last save with **Ctrl+Shift+Z**
 - Paste screenshots with **Ctrl+V**, look at the note with **Ctrl+P**
-- Give a note its own key
+- Give a note its own key and its own format, such as a time in one note and none in another
 - Entries wait on your device while Nextcloud is offline
 - Optional time, bullets, checkboxes and daily notes
 - Themes, fonts, high contrast and interface scaling

@@ -16,6 +16,7 @@ SHORTCUTS = [
     (N_("Save"), "Ctrl+S"),
     (N_("Hide"), "Esc"),
     (N_("Choose a note"), "Ctrl+K"),
+    (N_("New note"), "Ctrl+N"),
     (N_("Look at the note"), "Ctrl+P"),
     (N_("Switch to a recent note"), "Ctrl+1 … 9"),
     (N_("Undo the last save"), "Ctrl+Shift+Z"),

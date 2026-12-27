@@ -50,7 +50,7 @@ class Settings(Panel):
         apply: Callable[[Options, bool], None],
         opened: tuple[Options, bool] | None = None,
     ):
-        super().__init__(parent, _("Settings"), "settings", 880, 790)
+        super().__init__(parent, _("Settings"), "settings", 880, 810)
         self.note_window = parent
         self.config = config
         # What "Undo changes" returns to, also after the dialog had to rebuild itself.
@@ -319,6 +319,7 @@ class Settings(Panel):
                 "folder",
                 "default_note",
                 "note_keys",
+                "note_formats",
                 "remote",
                 "server",
                 "username",

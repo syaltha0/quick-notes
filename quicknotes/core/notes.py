@@ -131,6 +131,16 @@ def read_note(config: Options, target: str) -> str | None:
         raise ValueError(_("This note is not UTF-8 text.")) from None
 
 
+def create_note(config: Options, target: str) -> None:
+    """Add an empty local note. Never touches one that exists."""
+    path = locate(config, target)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.open("xb").close()
+    except FileExistsError:
+        raise ValueError(_("A note with this name already exists.")) from None
+
+
 def save_note(config: Options, text: str, target: str | None = None) -> Receipt:
     if not text.strip():
         raise ValueError(_("An empty note cannot be saved."))

@@ -1,12 +1,13 @@
 """Entries waiting for the server. Order is kept and an uncertain write is never repeated blindly."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from .cloud import CloudError, Nextcloud, Offline
 from .files import atomic_write, read_json
 from .images import Pasted
-from .options import Options
+from .options import CHOICES, Options
 
 
 class Outbox:
@@ -35,6 +36,8 @@ class Outbox:
 
     def add(self, config: Options, target: str, text: str) -> None:
         item = {"server": config.server, "username": config.username}
+        # The note may have its own format, so its place in the note is kept as well.
+        item |= {"gap": config.gap, "insert": config.insert}
         self.write([*self.items(), item | {"target": target, "text": text}])
 
     def take(self, config: Options) -> dict | None:
@@ -60,6 +63,8 @@ class Outbox:
             # first checks whether this entry already reached the note.
             items[index] = item | {"tried": True}
             self.write(items)
+            place = {k: item[k] for k in ("gap", "insert") if item.get(k) in list(CHOICES[k])}
+            api.config = replace(config, **place)
             try:
                 api.append(
                     item["target"],

@@ -13,7 +13,7 @@ from ..core.images import Pasted
 from ..core.log import log, reason
 from ..core.names import expand_name, note_name
 from ..core.notes import Receipt, format_entry, save_entry, undo_note
-from ..core.options import Options
+from ..core.options import Options, for_note
 from ..core.outbox import Outbox
 from .jobs import Job
 
@@ -110,7 +110,8 @@ class Saver(QObject):
             self.submit(Entry(text, name, typed=False))
 
     def start(self, entry: Entry) -> None:
-        config, now = self.config, datetime.now()
+        now = datetime.now()
+        config = for_note(self.config, entry.target, now)
         text = format_entry(config, entry.text, now)
         name = expand_name(entry.target, now)
         self.run(

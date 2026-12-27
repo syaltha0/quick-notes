@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from quicknotes.core import i18n
 from quicknotes.core.options import Options
+from quicknotes.ui.note_dialog import NoteDialog
 from quicknotes.ui.picker import NotePicker
 from quicknotes.ui.settings import Settings
 from quicknotes.ui.setup import dress
@@ -28,7 +29,11 @@ def main(out: Path, sizes: list[str]) -> None:
         for language, theme in (("tr", "laurel"), ("en", "night")):
             i18n.set_language(language)
             config = Options(
-                str(notes), animate=False, theme=theme, default_note=i18n._("Quick Notes") + ".md"
+                str(notes),
+                animate=False,
+                theme=theme,
+                default_note=i18n._("Quick Notes") + ".md",
+                note_formats={"Fikirler.md": {"stamp": "datetime", "entry": "bullet"}},
             )
             for size in sizes:
                 area = QRect(0, 0, *map(int, size.split("x")))
@@ -47,11 +52,15 @@ def main(out: Path, sizes: list[str]) -> None:
                 shot(window, "note")
                 picker = NotePicker(window, config, window.target, ["Fikirler.md"])
                 shot(picker, "picker")
+                new = NoteDialog(picker, config, "", taken=[])
+                shot(new, "note-new")
+                own = NoteDialog(picker, config, "Fikirler.md")
+                shot(own, "note-settings")
                 dialog = Settings(window, config, window.apply_options)
                 for section in range(dialog.pages.count()):
                     dialog.show_section(section)
                     shot(dialog, f"settings-{section}")
-                for used in (dialog, picker, window):
+                for used in (dialog, own, new, picker, window):
                     used.hide()
                     used.deleteLater()
                 app.processEvents()

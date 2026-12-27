@@ -12,6 +12,7 @@ from PySide6.QtGui import QFont, QImage
 
 from quicknotes.core import i18n
 from quicknotes.core.options import Options
+from quicknotes.ui.note_dialog import NoteDialog
 from quicknotes.ui.peek import Peek
 from quicknotes.ui.picker import NotePicker
 from quicknotes.ui.settings import Settings
@@ -107,6 +108,24 @@ def test_everything_fits(app, notes, screen, language):
     show(picker, app, area)
     found += [f"picker {p}" for p in problems(picker)]
     assert picker.notes.height() >= 46
+    picker.say(i18n._("The save could not be confirmed. Check the note before trying again."))
+    app.processEvents()
+    found += [f"picker message {p}" for p in problems(picker)]
+    own = {"stamp": "datetime", "entry": "bullet", "gap": "rule"}
+    for name, dialog in {
+        "new note": NoteDialog(picker, window.config, "", taken=[]),
+        "note settings": NoteDialog(picker, replace(window.config, note_formats={LONG: own}), LONG),
+    }.items():
+        show(dialog, app, area)
+        found += [f"{name} {p}" for p in problems(dialog)]
+        dialog.accept()
+        dialog.own.setChecked(True)
+        dialog.fit(area)
+        for _round in range(3):
+            app.processEvents()
+        found += [f"open {name} {p}" for p in problems(dialog)]
+        dialog.reject()
+        dialog.deleteLater()
     picker.search.setText("zzz/")
     app.processEvents()
     found += [f"empty picker {p}" for p in problems(picker)]

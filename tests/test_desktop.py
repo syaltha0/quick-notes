@@ -694,8 +694,13 @@ def test_quit_works_while_settings_are_open(app, window):
     QTimer.singleShot(0, window.settings)
     QTimer.singleShot(300, window.quit)
     # Fails the run instead of hanging it when quit is ignored.
-    QTimer.singleShot(5000, lambda: app.exit(1))
-    assert app.exec() == 0
+    limit = QTimer(window, singleShot=True, interval=5000)
+    limit.timeout.connect(lambda: app.exit(1))
+    limit.start()
+    code = app.exec()
+    # Left running, it would close the dialogs of a later test.
+    limit.stop()
+    assert code == 0
 
 
 def test_stuck_entry_does_not_hold_back_new_ones(remote, monkeypatch):
